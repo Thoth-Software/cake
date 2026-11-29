@@ -35,8 +35,9 @@ defmodule Cake.Search.Deployment do
 
   A collection the pass did not create itself (one that already existed, or
   one another application created meanwhile) has its `embedding` mapping
-  checked against the declared one, and a mismatch raises: such an index
-  was created by an indexing request, with an inferred mapping.
+  checked against the declared one. A mismatch raises, once the pass has
+  been through every collection, naming each one that is wrong: such an
+  index was created by an indexing request, with an inferred mapping.
 
   A pass has two ways to fail, and they are reported differently on purpose:
 
@@ -56,18 +57,35 @@ defmodule Cake.Search.Deployment do
   def create_missing_collections(collections) when is_list(collections) do
     case OpenSearch.list_collections() do
       {:ok, existing} ->
-        Enum.reduce_while(collections, :ok, fn {name_module, mapping_schema}, :ok ->
+        collections
+        |> Enum.reduce_while([], fn {name_module, mapping_schema}, foreign ->
           name = name_module.collection_name()
 
           case create_collection_if_missing(existing, name, mapping_schema) do
-            :ok -> {:cont, :ok}
+            :ok -> {:cont, foreign}
+            {:foreign, message} -> {:cont, [message | foreign]}
             {:error, _unreachable} = error -> {:halt, error}
           end
         end)
+        |> finish_pass()
 
       {:error, error} ->
         unreachable_or_raise(error, "listing collections")
     end
+  end
+
+  # A collection with a mapping Cake did not build fails the pass, but only
+  # once every other collection has been created or checked: stopping at the
+  # first would leave the missing ones to be created by the next indexing
+  # request, with an inferred mapping of their own.
+  defp finish_pass({:error, _unreachable} = error), do: error
+  defp finish_pass([]), do: :ok
+
+  defp finish_pass(foreign) do
+    raise Enum.join(Enum.reverse(foreign), " ") <>
+            " An indexing request that reached the cluster before a collection existed makes " <>
+            "OpenSearch create it with an inferred mapping. Delete the index and restart the " <>
+            "application to have it created properly."
   end
 
   @doc """
@@ -127,7 +145,7 @@ defmodule Cake.Search.Deployment do
   # makes OpenSearch create the index itself, with an inferred mapping in
   # which `embedding` is a float field, and vector search on it can never
   # work. The mapping of an index cannot be changed in place, so that is a
-  # failure a person has to resolve.
+  # failure a person has to resolve; `finish_pass/1` raises it.
   defp check_mapping(name, schema) do
     declared = OpenSearch.build_mapping(schema).mappings.properties
 
@@ -135,7 +153,7 @@ defmodule Cake.Search.Deployment do
          {:ok, response} <- Snap.Indexes.get_mapping(__MODULE__, name) do
       case embedding_type(response) do
         ^type -> :ok
-        found -> raise foreign_mapping_message(name, type, found)
+        found -> {:foreign, foreign_mapping_message(name, type, found)}
       end
     else
       {:error, error} -> unreachable_or_raise(error, "checking collection '#{name}'")
@@ -153,9 +171,7 @@ defmodule Cake.Search.Deployment do
 
   defp foreign_mapping_message(name, declared, found) do
     "Existing collection '#{name}' was not built by Cake: its `embedding` field should be " <>
-      "#{declared} and is #{found || "absent"}. An indexing request that reached the cluster " <>
-      "before the collection existed makes OpenSearch create it with an inferred mapping. " <>
-      "Delete the index and restart the application to have it created properly."
+      "#{declared} and is #{found || "absent"}."
   end
 
   # Not reachable yet (a failed connection, or a 5xx or 429 that
