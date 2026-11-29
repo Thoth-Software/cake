@@ -16,7 +16,7 @@ defmodule CakeWeb.Admin.UserLive.Form do
 
   A refusal is an error on the field it is about: a taken username on the
   username, a taken or missing email on the email, the demotion of the last
-  admin on the role.
+  admin, or of the last one whose email is confirmed, on the role.
 
   The edit form writes only what was changed on it. It sends every field
   every time, so a form opened a while ago would otherwise put back a
@@ -131,11 +131,15 @@ defmodule CakeWeb.Admin.UserLive.Form do
          |> assign_form(change(action, user, %{}))}
 
       nil ->
-        {:ok,
-         socket
-         |> put_flash(:error, @gone)
-         |> push_navigate(to: ~p"/admin/users")}
+        {:ok, gone(socket)}
     end
+  end
+
+  # The login no longer exists: the admin is told so, on the list.
+  defp gone(socket) do
+    socket
+    |> put_flash(:error, @gone)
+    |> push_navigate(to: ~p"/admin/users")
   end
 
   # The login a form is for: a new one, or the one the address names, which
@@ -143,7 +147,9 @@ defmodule CakeWeb.Admin.UserLive.Form do
   defp login(:new, _params), do: %User{}
   defp login(_action, %{"id" => id}), do: Accounts.get_user(id)
 
-  # Only the edit form is opened from a login's own page.
+  # The edit form is opened from two places, the list and the login's own
+  # page, so it is told which to go back to. The password form is opened
+  # from the login's own page only, and always goes back there.
   defp return_to(:edit, "show"), do: "show"
   defp return_to(_action, _), do: "index"
 
@@ -191,12 +197,9 @@ defmodule CakeWeb.Admin.UserLive.Form do
     action = socket.assigns.live_action
     save_user(socket, action, text_fields(action, user_params))
   rescue
-    # The login was deleted while its form was open.
-    _gone in [Ecto.NoResultsError, Ecto.StaleEntryError] ->
-      {:noreply,
-       socket
-       |> put_flash(:error, @gone)
-       |> push_navigate(to: ~p"/admin/users")}
+    # The login was deleted while its edit form was open.
+    _gone in Ecto.NoResultsError ->
+      {:noreply, gone(socket)}
 
     # Anything else. The message being handled may hold a password, and a
     # crash would print it, so the page stays up and the log gets the
@@ -255,17 +258,8 @@ defmodule CakeWeb.Admin.UserLive.Form do
          |> put_flash(:info, "Login updated")
          |> push_navigate(to: return_path(socket.assigns.return_to, user))}
 
-      # A refused save shows the login as it is now, so that is what the next
-      # save's changes are measured against.
-      {:error, :last_admin} ->
-        user = Accounts.get_user(socket.assigns.user.id) || socket.assigns.user
-
-        changeset =
-          :edit
-          |> change(user, user_params)
-          |> Ecto.Changeset.add_error(:role, "cannot be changed: this is the last admin")
-
-        {:noreply, socket |> assign(:user, user) |> assign_form(changeset, action: :validate)}
+      {:error, last} when last in [:last_admin, :last_confirmed_admin] ->
+        {:noreply, refuse_demotion(socket, user_params, last)}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, socket |> assign(:user, changeset.data) |> assign_form(changeset)}
@@ -282,10 +276,34 @@ defmodule CakeWeb.Admin.UserLive.Form do
          |> put_flash(:info, "Password set")
          |> push_navigate(to: ~p"/admin/users/#{user}")}
 
+      # The login was deleted while its password form was open.
+      {:error, :gone} ->
+        {:noreply, gone(socket)}
+
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign_form(socket, changeset)}
     end
   end
+
+  # A refused save shows the login as it is now, so that is what the next
+  # save's changes are measured against.
+  defp refuse_demotion(socket, user_params, last) do
+    user = Accounts.get_user(socket.assigns.user.id) || socket.assigns.user
+
+    changeset =
+      :edit
+      |> change(user, user_params)
+      |> Ecto.Changeset.add_error(:role, demotion_refusal(last))
+
+    socket |> assign(:user, user) |> assign_form(changeset, action: :validate)
+  end
+
+  # Why the role cannot be changed. An admin who is not confirmed cannot log
+  # in, so the last confirmed one stays an admin as the last one does.
+  defp demotion_refusal(:last_admin), do: "cannot be changed: this is the last admin"
+
+  defp demotion_refusal(:last_confirmed_admin),
+    do: "cannot be changed: no other admin has a confirmed email"
 
   # What the form changed: the fields that differ from the login as the
   # form last showed it (when it was opened, or after a refused save).

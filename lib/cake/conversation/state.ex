@@ -22,11 +22,13 @@ defmodule Cake.Conversation.State do
 
       :idle --{:autoask, q}-->       :generating        --> :idle
       :idle --{:manualask, q}-->     :retrieving        --> :awaiting_selection
+      :retrieving --retrieval error or task crash--> :idle
       :awaiting_selection --{:select, ids}--> :generating --> :idle
+      :awaiting_selection --{:select, unknown ids}--> :idle
 
   An `:autoask` during `:generating` is queued in `queued_question` (a
   later one overwrites an earlier one) and replayed when the turn
-  completes; every other invalid transition crashes the GenServer (no
+  ends, whether it completed, failed or crashed; every other invalid transition crashes the GenServer (no
   defensive clauses).
   """
 
@@ -97,9 +99,10 @@ defmodule Cake.Conversation.State do
     responses: Cake.Responses,
     generation: Cake.Generation.OpenAI,
     decomposition: nil,
-    # nil is the uninitialized sentinel: no retrieval has completed yet.
-    # Any list — [] included — is a completed retrieval to be reused, so
-    # "searched, found nothing" is distinguishable from "never searched".
+    # nil is the uninitialized sentinel: no turn has completed yet (the
+    # field is written only when a whole turn succeeds). Any list — []
+    # included — is a completed turn's retrieval to be reused, so "searched,
+    # found nothing" is distinguishable from "no completed turn".
     search_results: nil,
     message_history: [],
     chunk_map: %{},

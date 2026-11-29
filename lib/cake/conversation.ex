@@ -6,7 +6,9 @@ defmodule Cake.Conversation do
 
       :idle --{:autoask, q}-->       :generating        --> :idle
       :idle --{:manualask, q}-->     :retrieving        --> :awaiting_selection
+      :retrieving --retrieval error or task crash--> :idle
       :awaiting_selection --{:select, ids}--> :generating --> :idle
+      :awaiting_selection --{:select, unknown ids}--> :idle
       :generating --{:autoask, q}--> :generating (question queued)
 
   Every slow stage — retrieval for a manual turn, and generation for any
@@ -50,11 +52,13 @@ defmodule Cake.Conversation do
 
   Opt-in via the `:decomposition` opt (a module implementing
   `Cake.Decomposition`; default `nil` — no decomposition). When set, an
-  autoask turn that begins before any retrieval has completed
+  autoask turn that begins before any turn has completed
   (`search_results` still `nil`) has its question decomposed before
-  searching — the first auto-mode turn; a completed retrieval that found
-  nothing (`[]`) is cached and suppresses decomposition like any other
-  cached result. An atomic result
+  searching. `search_results` is written only when a whole turn succeeds,
+  so a turn that retrieved and then failed leaves it `nil`, and the next
+  autoask turn searches and decomposes again. A completed turn whose
+  retrieval found nothing (`[]`) is cached and suppresses decomposition
+  like any other cached result. An atomic result
   searches the original question exactly as before, while a decomposed one
   runs one embed+search per sub-question and merges the deduplicated
   results into a single context. Each merged result's
@@ -304,8 +308,8 @@ defmodule Cake.Conversation do
 
     new_state =
       case result do
-        {:ok, {response, citations, returned_state}} ->
-          _ = emit_response(s, response, citations)
+        {:ok, {%Cake.Responses.Result{} = processed, returned_state}} ->
+          _ = emit_response(s, processed)
           finished = %{s | state: :idle, turn_ref: nil, turn_pid: nil, pending: nil}
           apply_turn_result(finished, returned_state)
 
@@ -350,7 +354,8 @@ defmodule Cake.Conversation do
 
   # Runs on every `{:stop, _, _}` return (the owner's exit included). The
   # in-flight task is unlinked, so it would otherwise keep calling the
-  # embedder or model and broadcasting to a topic nobody listens to.
+  # embedder or model for a conversation that is gone. (The task itself
+  # never broadcasts: only the GenServer's callbacks do.)
   @impl GenServer
   @spec terminate(term(), State.t()) :: :ok
   def terminate(_reason, %State{turn_pid: nil}), do: :ok
@@ -418,11 +423,12 @@ defmodule Cake.Conversation do
     end
   end
 
-  # Decomposition drives the first turn only: a completed retrieval —
-  # even one that found nothing ([]) — means the question flows through
-  # the standard chain (and its reuse clause). Only the nil sentinel
-  # (never retrieved) decomposes, so decomposition fires once per
-  # conversation (#255).
+  # Decomposition runs until a turn has completed. search_results is
+  # written only when a whole turn succeeds (update_state/5), so a list —
+  # even [] — means the question flows through the standard chain (and
+  # its reuse clause), and nil means no turn has completed yet. A turn
+  # that retrieved and then failed leaves nil, so the next auto turn
+  # decomposes again (#255).
   defp maybe_decompose(_question, %State{search_results: results}) when is_list(results) do
     {:ok, nil}
   end
@@ -475,14 +481,14 @@ defmodule Cake.Conversation do
 
   defp finalize_turn(%State{} = s, scored_results, question, response, result) do
     new_state = update_state(s, scored_results, question, response, result)
-    {:ok, {result.final_text, result.citations, new_state}}
+    {:ok, {result, new_state}}
   end
 
   # --- Stage 0: resolve search results (search on first turn, reuse on subsequent) ---
 
-  # Any completed retrieval is reused — [] included, so a first turn that
-  # found nothing is not retried on later turns (#255). Only the nil
-  # sentinel (never retrieved) searches.
+  # A completed turn's retrieval is reused — [] included, so a first turn
+  # that found nothing is not retried on later turns (#255). Only the nil
+  # sentinel (no turn has completed) searches.
   #
   # Decomposition dispatch lives upstream in maybe_decompose/2 and
   # resolve_context/3; this stage only reuses cached results or runs the
@@ -946,7 +952,11 @@ defmodule Cake.Conversation do
   @spec process_response(String.t(), [Cake.Prompt.indexed_chunk()], State.t()) ::
           {:ok, Cake.Responses.Result.t()}
   def process_response(response, indexed_chunks, %State{} = s) do
-    {:ok, s.responses.process(response, indexed_chunks, [])}
+    # Matched here, inside the turn's task: the broadcast is built from the
+    # struct's fields in a GenServer callback, where a collaborator that
+    # returned something else would take the conversation down with it.
+    %Cake.Responses.Result{} = result = s.responses.process(response, indexed_chunks, [])
+    {:ok, result}
   end
 
   # --- State update ---
@@ -1102,8 +1112,17 @@ defmodule Cake.Conversation do
     {:noreply, spawn_turn(question, %{s | queued_question: nil})}
   end
 
-  defp emit_response(%State{} = s, response, citations) do
-    _ = broadcast(s, {:response_ready, %{response: response, citations: citations}})
+  # The page is handed what `Cake.Responses` made of the answer: its text,
+  # its citations, the actions derived from them and the warnings.
+  defp emit_response(%State{} = s, %Cake.Responses.Result{} = result) do
+    payload = %{
+      response: result.final_text,
+      citations: result.citations,
+      actions: result.actions,
+      warnings: result.warnings
+    }
+
+    _ = broadcast(s, {:response_ready, payload})
     broadcast(s, {:state_change, :idle})
   end
 

@@ -6,8 +6,10 @@ defmodule Cake.Search.Deployment do
   do not exist yet (`create_missing_collections/1`). It does not decide when:
   at boot that is `Cake.Search.CollectionSetup`, the next child in the
   supervision tree, which retries until the cluster answers. Named
-  `Deployment` because it represents the running search engine instance,
-  regardless of backend (OpenSearch cluster, Qdrant instance, etc.).
+  `Deployment` for the running search engine instance it represents. The
+  name is backend-neutral; the module is not: it is a Snap cluster, and it
+  lists and creates the collections by calling
+  `Cake.Search.Backend.OpenSearch` directly.
   """
 
   use Snap.Cluster, otp_app: :cake

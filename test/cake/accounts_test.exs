@@ -446,25 +446,149 @@ defmodule Cake.AccountsTest do
       assert same.confirmed_at == admin.confirmed_at
     end
 
-    # There is no last-admin rule here: one admin may take it back from
-    # another, the only other one included.
-    test "lets an admin take the confirmation back from the only other admin", %{admin: admin} do
+    # An admin may take it back from another, the only other one included,
+    # while they stay confirmed themselves: a confirmed admin remains.
+    test "lets a confirmed admin take the confirmation back from the only other admin", %{
+      admin: admin
+    } do
       other = admin_fixture()
 
       assert {:ok, %User{confirmed_at: nil}} = Accounts.set_user_confirmed(admin, other, false)
+      assert Repo.get!(User, admin.id).confirmed_at
     end
 
-    # Nobody is logged in at the command line or in the seed, so there is
-    # no "oneself" to protect.
-    test "lets the operator confirm anyone and take it back from anyone, the only admin included",
+    # #405. A user who is not confirmed cannot log in, so an admin who is not
+    # confirmed is no admin to anyone locked out. One admin takes back the
+    # other's confirmation; the other keeps the sessions they have (#401) and
+    # asks the same in return, with a struct that still says they are
+    # confirmed. Were it allowed, both would be admins and neither could log
+    # in again.
+    test "refuses to take the confirmation back from the last confirmed admin, and changes nothing",
+         %{admin: admin} do
+      other = admin_fixture()
+      {:ok, _unconfirmed} = Accounts.set_user_confirmed(admin, other, false)
+
+      assert Accounts.set_user_confirmed(other, admin, false) ==
+               {:error, :last_confirmed_admin}
+
+      assert Repo.get!(User, admin.id) == admin
+    end
+
+    # Only a confirmed admin counts as another: not a confirmed member, and
+    # not an admin who is not confirmed.
+    test "refuses it whoever else there is, short of another confirmed admin", %{admin: admin} do
+      actor = unconfirmed_admin_fixture()
+      user_fixture()
+
+      assert Accounts.set_user_confirmed(actor, admin, false) == {:error, :last_confirmed_admin}
+      assert Repo.get!(User, admin.id).confirmed_at
+    end
+
+    # The struct says a member; the database says the last confirmed admin.
+    test "goes by the role in the database, not the role on the struct it is given", %{
+      admin: admin
+    } do
+      other = admin_fixture()
+      {:ok, _unconfirmed} = Accounts.set_user_confirmed(admin, other, false)
+      stale = %{admin | role: :member}
+
+      assert Accounts.set_user_confirmed(other, stale, false) == {:error, :last_confirmed_admin}
+      assert Repo.get!(User, admin.id).confirmed_at
+    end
+
+    # Nobody is logged in at the command line or in the seed, so there is no
+    # "oneself" to protect. The rule is about what the database is left
+    # with, not about who asks, so the operator is held to it too (#405):
+    # the command line's way out of a lockout is to confirm, which nothing
+    # refuses.
+    test "lets the operator confirm anyone, and take it back from anyone but the last confirmed admin",
          %{admin: admin} do
       user = unconfirmed_user_fixture()
 
       assert {:ok, %User{confirmed_at: %DateTime{}}} =
                Accounts.set_user_confirmed(:operator, user, true)
 
+      assert {:ok, %User{confirmed_at: nil}} = Accounts.set_user_confirmed(:operator, user, false)
+
+      assert Accounts.set_user_confirmed(:operator, admin, false) ==
+               {:error, :last_confirmed_admin}
+
+      other = admin_fixture()
+
       assert {:ok, %User{confirmed_at: nil}} =
                Accounts.set_user_confirmed(:operator, admin, false)
+
+      assert Repo.get!(User, other.id).confirmed_at
+    end
+
+    # A database where no admin is confirmed: one from before the rule, or
+    # one changed behind the context's back. The rule has nothing left to
+    # keep there, and must not stand in the way of the recovery.
+    test "where no admin is confirmed, the operator confirms one, and taking back what is not there is still no change",
+         %{admin: admin} do
+      Repo.update_all(User, set: [confirmed_at: nil])
+
+      assert {:ok, %User{confirmed_at: nil}} =
+               Accounts.set_user_confirmed(:operator, admin, false)
+
+      assert {:ok, %User{confirmed_at: %DateTime{}}} =
+               Accounts.set_user_confirmed(:operator, admin, true)
+
+      assert Repo.get!(User, admin.id).confirmed_at
+    end
+  end
+
+  # #405. The last-admin rule (#373) counted admins by role. An admin who is
+  # not confirmed cannot log in, so the three functions that take an admin
+  # away are also refused when the admin they would take is confirmed and no
+  # other confirmed admin would remain: `{:error, :last_confirmed_admin}`.
+  # Taking away the only admin there is stays `{:error, :last_admin}`, in
+  # the describes for each function.
+  describe "the last confirmed admin" do
+    for {name, take_away} <- [
+          {"update_user_role/2", quote(do: &Accounts.update_user_role(&1, :member))},
+          {"update_user/2", quote(do: &Accounts.update_user(&1, %{role: :member}))},
+          {"delete_user/1", quote(do: &Accounts.delete_user/1)}
+        ] do
+      test "#{name} refuses to take away the last confirmed admin while only unconfirmed admins would remain, and changes nothing" do
+        admin = admin_fixture()
+        unconfirmed_admin_fixture()
+        user_fixture()
+
+        assert unquote(take_away).(admin) == {:error, :last_confirmed_admin}
+        assert Repo.get!(User, admin.id) == admin
+      end
+
+      test "#{name} goes by the confirmation in the database, not the one on the struct it is given" do
+        admin = admin_fixture()
+        unconfirmed_admin_fixture()
+        stale = %{admin | confirmed_at: nil}
+
+        assert unquote(take_away).(stale) == {:error, :last_confirmed_admin}
+        assert Repo.get!(User, admin.id) == admin
+      end
+
+      # An unconfirmed admin is not what keeps the panel reachable, so
+      # taking one away is held only to the rule that an admin remains.
+      test "#{name} takes away an unconfirmed admin while another admin remains, confirmed or not" do
+        [first, second] = [unconfirmed_admin_fixture(), unconfirmed_admin_fixture()]
+
+        assert {:ok, %User{}} = unquote(take_away).(first)
+        assert Repo.get!(User, second.id).role == :admin
+
+        admin_fixture()
+        third = unconfirmed_admin_fixture()
+
+        assert {:ok, %User{}} = unquote(take_away).(third)
+      end
+
+      test "#{name} refuses to take away the only admin there is when they are unconfirmed, as the last admin" do
+        only = unconfirmed_admin_fixture()
+        user_fixture()
+
+        assert unquote(take_away).(only) == {:error, :last_admin}
+        assert Repo.get!(User, only.id).role == :admin
+      end
     end
   end
 
@@ -557,7 +681,7 @@ defmodule Cake.AccountsTest do
 
     test "ends the deleted user's sessions" do
       member = user_fixture()
-      token = Accounts.generate_user_session_token(member)
+      {:ok, token} = Accounts.generate_user_session_token(member)
       assert Accounts.get_user_by_session_token(token)
 
       assert {:ok, _deleted} = Accounts.delete_user(member)
@@ -774,7 +898,7 @@ defmodule Cake.AccountsTest do
     end
 
     test "deletes all tokens for the given user", %{user: user} do
-      _ = Accounts.generate_user_session_token(user)
+      {:ok, _token} = Accounts.generate_user_session_token(user)
 
       {:ok, _} =
         Accounts.update_user_password(user, valid_user_password(), %{
@@ -790,8 +914,10 @@ defmodule Cake.AccountsTest do
       %{user: user_fixture()}
     end
 
+    # Storing a token can fail: the user can be gone by then (#427, in "a
+    # user deleted before the call"). So the token comes in `{:ok, token}`.
     test "generates a token", %{user: user} do
-      token = Accounts.generate_user_session_token(user)
+      assert {:ok, token} = Accounts.generate_user_session_token(user)
       assert user_token = Repo.get_by(UserToken, token: token)
       assert user_token.context == "session"
 
@@ -809,7 +935,7 @@ defmodule Cake.AccountsTest do
   describe "get_user_by_session_token/1" do
     setup do
       user = user_fixture()
-      token = Accounts.generate_user_session_token(user)
+      {:ok, token} = Accounts.generate_user_session_token(user)
       %{user: user, token: token}
     end
 
@@ -831,7 +957,7 @@ defmodule Cake.AccountsTest do
   describe "delete_user_session_token/1" do
     test "deletes the token" do
       user = user_fixture()
-      token = Accounts.generate_user_session_token(user)
+      {:ok, token} = Accounts.generate_user_session_token(user)
       assert Accounts.delete_user_session_token(token) == :ok
       refute Accounts.get_user_by_session_token(token)
     end
@@ -969,10 +1095,130 @@ defmodule Cake.AccountsTest do
     end
 
     test "deletes all tokens for the given user", %{user: user} do
-      _ = Accounts.generate_user_session_token(user)
+      {:ok, _token} = Accounts.generate_user_session_token(user)
       {:ok, _} = Accounts.reset_user_password(user, %{password: "new valid password"})
       refute Repo.get_by(UserToken, user_id: user.id)
     end
+  end
+
+  # #427. Each of these reads a user, or is handed one that a page read
+  # earlier, and then writes them, or writes a row that refers to them. A
+  # user deleted before the write is answered as one who no longer exists,
+  # never with the exception of a write that found nothing (an
+  # `Ecto.StaleEntryError` for an update, an `Ecto.ConstraintError` for a
+  # token's reference to the user):
+  #
+  #   * a link is no longer good: `:error`, as for a link that never was;
+  #   * a change, or a token, has nobody to be for: `{:error, :gone}`;
+  #   * confirming by hand raises `Ecto.NoResultsError`, as the admin
+  #     panel's other changes to a login do (`update_user/2`,
+  #     `delete_user/1`), and its page rescues.
+  #
+  # The same deletion committing while the call waits on the user is in
+  # `Cake.AccountsConcurrencyPropertyTest`, and for three of the rows here
+  # that is the test that pins the change, since they answered this way
+  # before it. For the two link functions (`confirm_user/1`,
+  # `update_user_email/2`) the link's token goes with the user, so the link
+  # is refused when it is looked up, as it always was. Confirming by hand
+  # always raised `Ecto.NoResultsError` for a user gone before its read.
+  # Their rows are kept so that the table says what every function
+  # answers. Likewise the last two
+  # lines of each test hold whatever the function did, since a deletion
+  # takes the user's tokens with it: they say what the database is left
+  # with, not what the function left.
+  describe "a user deleted before the call" do
+    for {name, request, gone} <- [
+          {"set_user_confirmed/3, confirming",
+           quote(do: fn user -> fn -> Accounts.set_user_confirmed(:operator, user, true) end end),
+           {:raised, Ecto.NoResultsError}},
+          {"confirm_user/1",
+           quote do
+             fn user ->
+               token =
+                 extract_user_token(&Accounts.deliver_user_confirmation_instructions(user, &1))
+
+               fn -> Accounts.confirm_user(token) end
+             end
+           end, :error},
+          {"update_user_email/2",
+           quote do
+             fn user ->
+               token =
+                 extract_user_token(
+                   &Accounts.deliver_user_update_email_instructions(
+                     %{user | email: unique_user_email()},
+                     user.email,
+                     &1
+                   )
+                 )
+
+               fn -> Accounts.update_user_email(user, token) end
+             end
+           end, :error},
+          {"update_user_password/3",
+           quote do
+             fn user ->
+               fn ->
+                 Accounts.update_user_password(user, valid_user_password(), %{
+                   password: "new valid password"
+                 })
+               end
+             end
+           end, {:error, :gone}},
+          {"reset_user_password/2",
+           quote do
+             fn user ->
+               fn -> Accounts.reset_user_password(user, %{password: "new valid password"}) end
+             end
+           end, {:error, :gone}},
+          {"generate_user_session_token/1",
+           quote(do: fn user -> fn -> Accounts.generate_user_session_token(user) end end),
+           {:error, :gone}},
+          {"deliver_user_confirmation_instructions/2",
+           quote do
+             fn user ->
+               fn -> Accounts.deliver_user_confirmation_instructions(user, &"/#{&1}") end
+             end
+           end, {:error, :gone}},
+          {"deliver_user_update_email_instructions/3",
+           quote do
+             fn user ->
+               fn ->
+                 Accounts.deliver_user_update_email_instructions(
+                   %{user | email: unique_user_email()},
+                   user.email,
+                   &"/#{&1}"
+                 )
+               end
+             end
+           end, {:error, :gone}},
+          {"deliver_user_reset_password_instructions/2",
+           quote do
+             fn user ->
+               fn -> Accounts.deliver_user_reset_password_instructions(user, &"/#{&1}") end
+             end
+           end, {:error, :gone}}
+        ] do
+      test "#{name} answers as for a user who no longer exists, and leaves nothing behind" do
+        # Unconfirmed, so that a confirmation and its instructions have
+        # something to do. A link's token is made while the user exists.
+        user = unconfirmed_user_fixture()
+        request = unquote(request).(user)
+        {:ok, _deleted} = Accounts.delete_user(user)
+
+        assert answer(request) == unquote(Macro.escape(gone))
+        refute Repo.get(User, user.id)
+        refute Repo.get_by(UserToken, user_id: user.id)
+      end
+    end
+  end
+
+  # What a request answers, or the exception it raised, so that one table can
+  # give either as the answer it expects.
+  defp answer(request) do
+    request.()
+  rescue
+    exception -> {:raised, exception.__struct__}
   end
 
   describe "inspect/2 for the User module" do

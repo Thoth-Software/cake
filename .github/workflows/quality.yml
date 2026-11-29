@@ -329,8 +329,18 @@ jobs:
       - name: Install dependencies
         run: mix deps.get
 
-      - name: Compile
-        run: mix compile --warnings-as-errors
+      # --force, because this job loads the parsebooks NIF and the cache
+      # above does not carry it. Rustler builds priv/native/parsebooks.so
+      # only when Cake.ParseBooks compiles, and priv/native is not cached
+      # (it is not under _build). A restored _build in which that module is
+      # already compiled therefore leaves the checkout without the library,
+      # and every NIF test fails with "cannot open shared object file". The
+      # cache key is shared by every job, and which job saves a new key
+      # first decides whether it holds a compiled Cake, so a plain compile
+      # passes or fails by that race. --force recompiles the project, not
+      # the deps, and the Cargo cache keeps the crate build short.
+      - name: Compile (forced, so the NIF is built)
+        run: mix compile --force --warnings-as-errors
 
       - name: Run integration tests (with the network group)
         run: mix test --only integration --include network
@@ -439,10 +449,11 @@ jobs:
     runs-on: ubuntu-latest
     # Gates the containers themselves (#250): builds the Dockerfile, boots the
     # docker-compose stack through entrypoint.sh, and probes the running
-    # containers for what no ExUnit job can see -- the real boot path (Phoenix
-    # runs `server: false` in test, so Cake.Application's supervision order
-    # and Cake.Search.Deployment's boot-time collection creation run nowhere
-    # else in CI) and entrypoint.sh's forced NIF recompile. The `integration`
+    # containers for what no ExUnit job can see -- the real boot path (the
+    # ExUnit jobs start the application, so Cake.Application's supervision
+    # order runs there too, but none boots through entrypoint.sh or asserts
+    # that Cake.Search.Deployment's boot-time collection creation happened)
+    # and entrypoint.sh's forced NIF recompile. The `integration`
     # job tests the code inside service containers; this one tests the
     # topology that runs it, and is its executable record. PR-only, and
     # slower than the ExUnit jobs by design: the image build compiles the app
@@ -466,7 +477,7 @@ jobs:
     # with one-shot commands -- `bin/cake eval` extracts a fixture PDF through
     # the parsebooks NIF, and `bin/migrate` applies every migration to a
     # Postgres container. It does not boot the app: the release cannot boot in
-    # prod until the production runtime config lands (#362). PR-only, like
+    # prod while the search node has no runtime configuration (#362). PR-only, like
     # `compose-smoke`, and for the same reason: the image build compiles the
     # app and the NIF from scratch. Register `Release Image (merge gate)` as
     # its own required check.

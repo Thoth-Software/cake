@@ -88,14 +88,15 @@ defmodule Cake.Accounts do
   @doc """
   Gets a single user.
 
-  Raises `Ecto.NoResultsError` if the User does not exist.
+  Raises `Ecto.NoResultsError` if the User does not exist, and
+  `Ecto.Query.CastError` if `id` is not a UUID.
 
   ## Examples
 
-      iex> get_user!(123)
+      iex> get_user!("7c2b0f6e-5d4a-4c1b-9f3e-2a1b0c9d8e7f")
       %User{}
 
-      iex> get_user!(456)
+      iex> get_user!("00000000-0000-0000-0000-000000000000")
       ** (Ecto.NoResultsError)
 
   """
@@ -184,8 +185,8 @@ defmodule Cake.Accounts do
   history and shown in the process list. With `mix run -e` it can come from
   the environment. Through `rpc` it has to come from standard input: the
   expression is evaluated on the running node, which does not have the
-  environment of the shell that ran `rpc`. The README has both commands
-  ("Roles and the First Admin").
+  environment of the shell that ran `rpc`. `docs/runbooks/first-admin.md` has
+  both commands.
 
   ## Examples
 
@@ -243,11 +244,33 @@ defmodule Cake.Accounts do
   ids. Whether `actor` may do this at all is not decided here: the admin
   routes are what keep a member out.
 
+  There is always a confirmed admin, once there is one, since an admin who
+  is not confirmed cannot log in to the admin panel. Taking back the
+  confirmation of the last one is refused with
+  `{:error, :last_confirmed_admin}`, and nothing changes. That is so whoever
+  asks, `:operator` included: the rule is about what the database is left
+  with. It goes by the role and the confirmation in the database, and is
+  safe when requests race: it is decided under the lock that a demotion and
+  a deletion are decided under (see `delete_user/1`), so two admins cannot
+  each take back the other's.
+
+  Confirming is never refused here, and does not take that lock: it can
+  only add a confirmed admin. So it is the way out, from the command line,
+  for a database where no admin is confirmed (`docs/runbooks/first-admin.md`
+  has the command, under "When no admin can log in").
+
   Confirming also drops the user's pending confirmation links. A user who
   is already as asked is returned as they are. Taking a confirmation back
   does not end the sessions the user already has (#401).
 
-  Raises `Ecto.NoResultsError` if the user no longer exists.
+  The answer is the user as the database has them once the change is made.
+  Their role is the one they have now: a demotion that committed after the
+  struct passed in was read shows in it.
+
+  Raises `Ecto.NoResultsError` if the user no longer exists, whenever they
+  went. Confirming or taking back, the user is read with their row locked,
+  in the transaction that changes them, so a deletion cannot come between
+  the read and the write (see `delete_user/1`, "Concurrency").
 
   ## Examples
 
@@ -260,29 +283,38 @@ defmodule Cake.Accounts do
       iex> set_user_confirmed(:operator, user, false)
       {:ok, %User{confirmed_at: nil}}
 
+      iex> set_user_confirmed(:operator, the_only_confirmed_admin, false)
+      {:error, :last_confirmed_admin}
+
   """
   @spec set_user_confirmed(User.t() | :operator, User.t(), boolean()) ::
-          {:ok, User.t()} | {:error, :own_account}
+          {:ok, User.t()} | {:error, :own_account | :last_confirmed_admin}
   def set_user_confirmed(%User{id: id}, %User{id: id}, false), do: {:error, :own_account}
 
-  def set_user_confirmed(actor, %User{id: id}, confirmed?)
-      when (is_struct(actor, User) or actor == :operator) and is_boolean(confirmed?) do
-    current = Repo.get!(User, id)
-
-    case {confirmed?, current.confirmed_at} do
-      {true, nil} ->
-        {:ok, %{user: user}} = Repo.transaction(confirm_user_multi(current))
-        {:ok, user}
-
-      {false, %DateTime{}} ->
-        Repo.update(Ecto.Changeset.change(current, confirmed_at: nil))
-
-      {_as_asked, _confirmed_at} ->
-        {:ok, current}
-    end
+  def set_user_confirmed(actor, %User{id: id}, true)
+      when is_struct(actor, User) or actor == :operator do
+    Repo.transaction(fn ->
+      case Repo.get!(users_for_change(), id) do
+        %User{confirmed_at: nil} = current -> keep_or_roll_back(confirm(current))
+        %User{confirmed_at: %DateTime{}} = current -> current
+      end
+    end)
   end
 
-  ## Roles and the last admin
+  def set_user_confirmed(actor, %User{} = user, false)
+      when is_struct(actor, User) or actor == :operator do
+    under_last_admin_rule(user, fn
+      %User{confirmed_at: nil} = current ->
+        {:ok, current}
+
+      %User{confirmed_at: %DateTime{}} = current ->
+        with :ok <- may_lose_confirmation(current) do
+          Repo.update(Ecto.Changeset.change(current, confirmed_at: nil))
+        end
+    end)
+  end
+
+  ## Roles, the last admin and the last confirmed admin
 
   @doc """
   Changes a user's username, email and role, as an admin does from the panel.
@@ -296,8 +328,10 @@ defmodule Cake.Accounts do
 
   The role is changed under the rule `update_user_role/2` keeps, in the same
   way: demoting the last admin is refused with `{:error, :last_admin}`, and
-  then nothing changes, the username included. The decision goes by the role
-  in the database, and is safe when requests race (see `delete_user/1`).
+  demoting the last confirmed admin with `{:error, :last_confirmed_admin}`,
+  and then nothing changes, the username included. The decision goes by the
+  role and the confirmation in the database, and is safe when requests race
+  (see `delete_user/1`).
 
   A username or an email that breaks a rule or is already taken, a missing
   email, or a role that is neither `:member` nor `:admin`, is
@@ -318,16 +352,13 @@ defmodule Cake.Accounts do
 
   """
   @spec update_user(User.t(), map()) ::
-          {:ok, User.t()} | {:error, :last_admin | Ecto.Changeset.t()}
+          {:ok, User.t()}
+          | {:error, :last_admin | :last_confirmed_admin | Ecto.Changeset.t()}
   def update_user(%User{} = user, attrs) do
-    under_last_admin_rule(user, fn current, last_admin? ->
+    under_last_admin_rule(user, fn current ->
       changeset = User.update_changeset(current, attrs)
 
-      if last_admin? and steps_down?(changeset) do
-        {:error, :last_admin}
-      else
-        Repo.update(changeset)
-      end
+      with :ok <- may_make(changeset), do: Repo.update(changeset)
     end)
   end
 
@@ -354,13 +385,21 @@ defmodule Cake.Accounts do
   Changes a user's role.
 
   There is always at least one admin: demoting the last one is refused with
-  `{:error, :last_admin}`, and nothing changes. Every other change is
-  allowed, a promotion included. A role that is neither `:member` nor
-  `:admin` is `{:error, changeset}`.
+  `{:error, :last_admin}`, and nothing changes.
 
-  The decision goes by the user's role in the database, read inside the same
-  transaction as the change, not by the role on the struct passed in. It is
-  safe when requests race: see `delete_user/1` for how.
+  There is also always a confirmed admin, once there is one: an admin who
+  is not confirmed cannot log in, so they are no admin to fall back on.
+  Demoting a confirmed admin while every other admin is unconfirmed is
+  refused with `{:error, :last_confirmed_admin}`, and nothing changes. An
+  admin who is not confirmed is not what that rule keeps, so they can be
+  demoted while any other admin remains.
+
+  Every other change is allowed, a promotion included. A role that is
+  neither `:member` nor `:admin` is `{:error, changeset}`.
+
+  The decision goes by the user's role and confirmation in the database,
+  read inside the same transaction as the change, not by those on the struct
+  passed in. It is safe when requests race: see `delete_user/1` for how.
 
   A change that would not be allowed if it came second may be allowed if it
   comes first: asked to promote one user and demote the only admin at the
@@ -377,52 +416,92 @@ defmodule Cake.Accounts do
       iex> update_user_role(the_only_admin, :member)
       {:error, :last_admin}
 
+      iex> update_user_role(the_only_confirmed_admin, :member)
+      {:error, :last_confirmed_admin}
+
   """
   @spec update_user_role(User.t(), atom() | String.t()) ::
-          {:ok, User.t()} | {:error, :last_admin | Ecto.Changeset.t()}
+          {:ok, User.t()}
+          | {:error, :last_admin | :last_confirmed_admin | Ecto.Changeset.t()}
   def update_user_role(%User{} = user, role) do
-    under_last_admin_rule(user, fn current, last_admin? ->
+    under_last_admin_rule(user, fn current ->
       changeset = User.role_changeset(current, %{role: role})
 
-      if last_admin? and steps_down?(changeset) do
-        {:error, :last_admin}
-      else
-        Repo.update(changeset)
-      end
+      with :ok <- may_make(changeset), do: Repo.update(changeset)
     end)
   end
 
-  # A valid change to a role other than admin. An invalid one steps nowhere:
-  # it is refused as invalid, by `Repo.update/1`.
-  defp steps_down?(%Ecto.Changeset{valid?: valid?} = changeset) do
-    valid? and Ecto.Changeset.get_field(changeset, :role) != :admin
+  # Whether the rule allows the change in `changeset`. Only a demotion is
+  # its business: a valid change to a role other than admin. An invalid one
+  # steps nowhere: it is refused as invalid, by `Repo.update/1`.
+  defp may_make(%Ecto.Changeset{valid?: valid?, data: %User{} = current} = changeset) do
+    if valid? and Ecto.Changeset.get_field(changeset, :role) != :admin,
+      do: may_stop_being_admin(current),
+      else: :ok
   end
 
   @doc """
   Deletes a user, and with them their sessions and other tokens.
 
-  There is always at least one admin: deleting the last one is refused with
-  `{:error, :last_admin}`, and nothing is deleted. As in
-  `update_user_role/2`, the decision goes by the role in the database.
+  There is always at least one admin, and always a confirmed one once there
+  is one: deleting the last admin is refused with `{:error, :last_admin}`,
+  and deleting a confirmed admin while every other admin is unconfirmed with
+  `{:error, :last_confirmed_admin}`, and nothing is deleted. As in
+  `update_user_role/2`, the decision goes by the role and the confirmation
+  in the database.
 
   ## Concurrency
 
   Two requests can each see two admins and each remove one; or one can
   demote a user whose promotion, still uncommitted when it looked, made
-  them the only admin. Both come from deciding on what was true a moment
-  ago. So this function, `update_user_role/2` and `update_user/2` are
-  decided one at a time: each takes the same transaction-level advisory lock
-  before it reads anything, and holds it until it commits or rolls back.
-  Whatever it then reads (the user's role, whether another admin exists)
-  cannot be changed under it by another call to any of the three.
+  them the only admin; or two admins can each take back the other's
+  confirmation. All come from deciding on what was true a moment ago. So
+  this function, `update_user_role/2`, `update_user/2` and the taking back
+  of a confirmation (`set_user_confirmed/3`) are decided one at a time: each
+  takes the same transaction-level advisory lock before it reads anything,
+  and holds it until it commits or rolls back. Whatever it then reads
+  (whether another admin exists, whether another confirmed one does) cannot
+  be changed under it by another call to any of the four.
 
   It is one lock for all users, not a lock on rows, so two calls cannot wait
   on each other in a circle, and a call does not hold up anything else that
-  touches a user: logging in, registering, changing a password.
+  touches another user: logging in, registering, changing a password.
 
-  `create_user/1` does not take the lock. It can only add an admin, never
-  remove one, so the worst a race with it does is refuse a demotion that
-  would have been allowed a moment later.
+  `create_user/1` does not take the lock, and neither does confirming a
+  user: by hand, by the mailed link, or by the link mailed to a changed
+  email address (`update_user_email/2`). Each can only add a confirmed admin,
+  never remove one. For another user, the worst a race with one does is
+  refuse a change that would have been allowed a moment later. For the user
+  the change is about, a confirmation matters more: read as unconfirmed,
+  they could be confirmed before the change is written, and the only
+  confirmed admin demoted or deleted. So each of the four also locks the
+  user's own row when it reads them, after the advisory lock: a confirmation
+  in flight is waited for and seen, and a later one waits its turn.
+
+  A deletion can also come while something else is being done for the user
+  it deletes, by a caller that read them a moment ago or a page that read
+  them when it opened. None of what follows takes the advisory lock, and
+  none of it fails on a write that finds nothing to write. What writes the
+  user reads
+  them first with their row locked, in the same transaction, so the
+  deletion waits for the change or the change for the deletion: a
+  confirmation (by hand, or by `confirm_user/1`), a changed email
+  (`update_user_email/2`), a new password (`update_user_password/3`,
+  `reset_user_password/2`). What stores a token for the user has its
+  reference to them refused: a session at log-in
+  (`generate_user_session_token/1`), a mailed link (the three `deliver_*`
+  functions). Each answers as it does for a user who was deleted before the
+  call, which its own documentation gives: for confirming by hand, that is
+  to raise `Ecto.NoResultsError`.
+
+  All of this relies on two things, both true of every caller there is. The
+  database runs at READ COMMITTED, Postgres's default: at REPEATABLE READ a
+  call would decide on what was true before it waited for the lock, and the
+  rule would not hold. And a call is not made inside a transaction of the
+  caller's: one that had already read would decide the same stale way, one
+  that confirmed a user and then removed another could deadlock with a
+  removal of the first, and a refusal would roll the caller's transaction
+  back, which then answers `{:error, :rollback}` and not the reason.
 
   Raises `Ecto.NoResultsError` if the user no longer exists.
 
@@ -434,41 +513,141 @@ defmodule Cake.Accounts do
       iex> delete_user(the_only_admin)
       {:error, :last_admin}
 
+      iex> delete_user(the_only_confirmed_admin)
+      {:error, :last_confirmed_admin}
+
   """
-  @spec delete_user(User.t()) :: {:ok, User.t()} | {:error, :last_admin}
+  @spec delete_user(User.t()) ::
+          {:ok, User.t()} | {:error, :last_admin | :last_confirmed_admin}
   def delete_user(%User{} = user) do
-    under_last_admin_rule(user, fn current, last_admin? ->
-      if last_admin?, do: {:error, :last_admin}, else: Repo.delete(current)
+    under_last_admin_rule(user, fn current ->
+      with :ok <- may_stop_being_admin(current), do: Repo.delete(current)
     end)
   end
 
-  # The advisory lock every change of role and every deletion takes. Any
-  # number will do, as long as nothing else in the database uses it; this one
-  # is derived from a name so that it says what it is for.
+  # The advisory lock taken by every change that can take an admin, or a
+  # confirmed admin, away: a change of role, a deletion, a confirmation
+  # taken back. Any number will do, as long as nothing else in the database
+  # uses it; this one is derived from a name so that it says what it is
+  # for. The name is from when role changes were all it covered.
   @role_changes_lock :erlang.phash2("cake:accounts:role_changes")
 
   # Runs `change` in a transaction that holds the role-changes lock, so that
   # it is the only such change in flight. `change` gets the user as the
-  # database has them now and whether they are the only admin, and answers
-  # `{:ok, user}` to keep what it did or `{:error, reason}` to roll it back.
+  # database has them now, and answers `{:ok, user}` to keep what it did or
+  # `{:error, reason}` to roll it back. What it asks of the rule
+  # (`may_stop_being_admin/1`, `may_lose_confirmation/1`) it has to ask in
+  # here, where the answer cannot change under it.
   #
   # The lock comes first, before anything is read: a statement run after it
-  # is granted sees every role change that committed while this call waited.
+  # is granted sees every such change that committed while this call waited.
+  # That is so at READ COMMITTED, which Postgres defaults to and `Cake.Repo`
+  # runs at, where each statement sees what had committed when it began. At
+  # REPEATABLE READ a transaction's view is fixed by its first statement,
+  # here the one that waits for the lock, and the rule would decide on what
+  # was true before it waited. So would a caller's own transaction that had
+  # read anything before calling in. Nothing does either.
+  #
+  # The user is then read with their row locked, because one change that
+  # matters takes no part in the lock: a confirmation. A confirmation of
+  # this user still in flight is waited for, and seen; one that comes later
+  # waits for this change. Without it, a user read as unconfirmed could be
+  # confirmed before the change is written, and the only confirmed admin
+  # demoted or deleted.
+  #
+  # `FOR NO KEY UPDATE` is the lock a change of role or of confirmation
+  # takes anyway, and it holds up nobody who only refers to the user, as
+  # logging in does when it stores a session. A rename, a changed email and
+  # a deletion take the stronger lock when they write, as they did before
+  # the row was locked here, and wait then for anyone storing a session for
+  # the user.
+  #
+  # Nothing that locks a user's row takes the advisory lock afterwards, so
+  # the two cannot wait on each other. And everything else that writes both
+  # a user and their tokens writes the user first, so none can hold what a
+  # deletion or a rename waits for while waiting for the row. A transaction
+  # that stored a token for a user and then updated that user would: it
+  # would deadlock with a deletion or a rename of them.
   defp under_last_admin_rule(%User{id: id}, change) do
     Repo.transaction(fn ->
       _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@role_changes_lock])
 
-      current = Repo.get!(User, id)
+      keep_or_roll_back(change.(Repo.get!(users_for_change(), id)))
+    end)
+  end
 
-      case change.(current, current.role == :admin and not other_admin?(id)) do
-        {:ok, user} -> user
-        {:error, reason} -> Repo.rollback(reason)
+  # Runs `change` in a transaction, on the user as the database has them
+  # now, with their row locked: for a change to one user that the rule has
+  # no say in, and so takes no part in its lock. A confirmation by the
+  # mailed link, a new password and a changed email are such changes. As
+  # under the rule, `change` answers `{:ok, user}` to keep what it did or
+  # `{:error, reason}` to roll it back. A user who no longer exists is
+  # `{:error, :gone}`, and `change` is not run.
+  #
+  # Such a change is asked for with a user who was read earlier: by a page
+  # when it opened, or from a link's token a moment ago. A deletion can
+  # commit between that read and the write, and a write that finds no row
+  # to write raises. With the row locked there is no in between: the
+  # deletion waits for this change, or this change waits for the deletion
+  # and finds the user gone.
+  #
+  # The lock is the one the rule's changes read the user under, for the
+  # reasons given there. And as there, it is taken before any of the user's
+  # tokens is touched.
+  defp with_user_locked(%User{id: id}, change) do
+    Repo.transaction(fn ->
+      case Repo.get(users_for_change(), id) do
+        %User{} = current -> keep_or_roll_back(change.(current))
+        nil -> Repo.rollback(:gone)
       end
     end)
   end
 
+  # Users as a change reads them: with their rows locked until the
+  # transaction ends. `under_last_admin_rule/2` says why with this lock.
+  defp users_for_change, do: lock(User, "FOR NO KEY UPDATE")
+
+  # Inside a transaction: keeps what a change did and answers with its
+  # user, or rolls the transaction back with the change's reason.
+  defp keep_or_roll_back({:ok, user}), do: user
+  defp keep_or_roll_back({:error, reason}), do: Repo.rollback(reason)
+
+  # Whether `user` may be demoted or deleted: not when that leaves no admin,
+  # and not when it leaves no confirmed admin where there was one. A member
+  # is no admin to lose.
+  defp may_stop_being_admin(%User{role: :admin, id: id} = user) do
+    cond do
+      not other_admin?(id) -> {:error, :last_admin}
+      last_confirmed_admin?(user) -> {:error, :last_confirmed_admin}
+      true -> :ok
+    end
+  end
+
+  defp may_stop_being_admin(%User{}), do: :ok
+
+  # Whether `user`'s confirmation may be taken back: they stay an admin, so
+  # only the second half of the rule is asked.
+  defp may_lose_confirmation(%User{} = user) do
+    if last_confirmed_admin?(user), do: {:error, :last_confirmed_admin}, else: :ok
+  end
+
+  # An admin who is not confirmed is not what keeps the panel reachable, so
+  # they are never the last confirmed admin, whoever else there is.
+  defp last_confirmed_admin?(%User{role: :admin, confirmed_at: %DateTime{}, id: id}) do
+    not other_confirmed_admin?(id)
+  end
+
+  defp last_confirmed_admin?(%User{}), do: false
+
   defp other_admin?(id) do
     Repo.exists?(from u in User, where: u.role == :admin and u.id != ^id)
+  end
+
+  defp other_confirmed_admin?(id) do
+    Repo.exists?(
+      from u in User,
+        where: u.role == :admin and u.id != ^id and not is_nil(u.confirmed_at)
+    )
   end
 
   @doc """
@@ -532,6 +711,10 @@ defmodule Cake.Accounts do
 
   If the token matches, the user email is updated and the token is deleted.
   The confirmed_at date is also updated to the current time.
+
+  A token that does not match is `:error`. So is a user who no longer
+  exists, whether they were deleted before the call or while it was under
+  way (see `delete_user/1`, "Concurrency"): the link is no longer good.
   """
   @spec update_user_email(User.t(), String.t()) :: :ok | :error
   def update_user_email(user, token) do
@@ -539,41 +722,51 @@ defmodule Cake.Accounts do
 
     with {:ok, query} <- UserToken.verify_change_email_token_query(token, context),
          %UserToken{sent_to: email} <- Repo.one(query),
-         {:ok, _} <- Repo.transaction(user_email_multi(user, email, context)) do
+         {:ok, _changed} <- with_user_locked(user, &change_email(&1, email, context)) do
       :ok
     else
       _ -> :error
     end
   end
 
-  defp user_email_multi(user, email, context) do
+  # Changes and confirms the email of a user read with their row locked, and
+  # uses up the links mailed for a change from the old address.
+  defp change_email(%User{} = current, email, context) do
     changeset =
-      user
+      current
       |> User.email_changeset(%{email: email})
       |> User.confirm_changeset()
 
-    Ecto.Multi.new()
-    |> Ecto.Multi.update(:user, changeset)
-    |> Ecto.Multi.delete_all(:tokens, UserToken.by_user_and_contexts_query(user, [context]))
+    with {:ok, changed} <- Repo.update(changeset) do
+      _ = Repo.delete_all(UserToken.by_user_and_contexts_query(current, [context]))
+      {:ok, changed}
+    end
   end
 
   @doc ~S"""
   Delivers the update email instructions to the given user.
 
+  The link's token is stored first. A user who no longer exists is
+  `{:error, :gone}`: nothing is stored and nothing is mailed.
+
   ## Examples
 
       iex> deliver_user_update_email_instructions(user, current_email, &url(~p"/users/settings/confirm_email/#{&1}"))
-      {:ok, %{to: ..., body: ...}}
+      {:ok, %Swoosh.Email{}}
+
+      iex> deliver_user_update_email_instructions(deleted_user, current_email, &url(~p"/users/settings/confirm_email/#{&1}"))
+      {:error, :gone}
 
   """
   @spec deliver_user_update_email_instructions(User.t(), String.t(), (String.t() -> String.t())) ::
-          {:ok, map()}
+          {:ok, map()} | {:error, :gone}
   def deliver_user_update_email_instructions(%User{} = user, current_email, update_email_url_fun)
       when is_function(update_email_url_fun, 1) do
     {encoded_token, user_token} = UserToken.build_email_token(user, "change:#{current_email}")
 
-    Repo.insert!(user_token)
-    UserNotifier.deliver_update_email_instructions(user, update_email_url_fun.(encoded_token))
+    with :ok <- store_token(user_token) do
+      UserNotifier.deliver_update_email_instructions(user, update_email_url_fun.(encoded_token))
+    end
   end
 
   @doc """
@@ -591,7 +784,12 @@ defmodule Cake.Accounts do
   end
 
   @doc """
-  Updates the user password.
+  Updates the user password, and deletes the user's sessions and other
+  tokens with it.
+
+  A user who no longer exists is `{:error, :gone}`, whether they were
+  deleted before the call or while it was under way (see `delete_user/1`,
+  "Concurrency").
 
   ## Examples
 
@@ -601,37 +799,78 @@ defmodule Cake.Accounts do
       iex> update_user_password(user, "invalid password", %{password: ...})
       {:error, %Ecto.Changeset{}}
 
+      iex> update_user_password(deleted_user, "valid password", %{password: ...})
+      {:error, :gone}
+
   """
   @spec update_user_password(User.t(), String.t(), map()) ::
-          {:ok, User.t()} | {:error, Ecto.Changeset.t()}
+          {:ok, User.t()} | {:error, :gone | Ecto.Changeset.t()}
   def update_user_password(user, password, attrs) do
     changeset =
       user
       |> User.password_changeset(attrs)
       |> User.validate_current_password(password)
 
-    result =
-      Ecto.Multi.new()
-      |> Ecto.Multi.update(:user, changeset)
-      |> Ecto.Multi.delete_all(:tokens, UserToken.by_user_and_contexts_query(user, :all))
-      |> Repo.transaction()
+    set_password(user, changeset)
+  end
 
-    case result do
-      {:ok, %{user: user}} -> {:ok, user}
-      {:error, :user, changeset, _} -> {:error, changeset}
-    end
+  # Stores the password a changeset holds, already hashed, and deletes the
+  # user's sessions and other tokens with it: what the old password opened
+  # and the database knew of when this ran. A session being stored at that
+  # moment is not waited for, and outlives the change.
+  #
+  # The changeset is made, and the password hashed, before the transaction
+  # opens: hashing is slow on purpose, and the user's row stays locked for
+  # as long as the transaction does. So what is written is a change to the
+  # user as the caller handed them in, and the lock is there only so that
+  # the row cannot go before it is written.
+  defp set_password(%User{} = user, %Ecto.Changeset{} = changeset) do
+    with_user_locked(user, fn %User{} ->
+      with {:ok, changed} <- Repo.update(changeset) do
+        _ = Repo.delete_all(UserToken.by_user_and_contexts_query(user, :all))
+        {:ok, changed}
+      end
+    end)
   end
 
   ## Session
 
   @doc """
-  Generates a session token.
+  Generates a session token for the user, and stores it.
+
+  A user who no longer exists is `{:error, :gone}`, and nothing is stored.
+  They can have been deleted since the caller read them, as a log-in reads
+  them to check the password, or while the token waited on their deletion.
+
+  ## Examples
+
+      iex> generate_user_session_token(user)
+      {:ok, token}
+
+      iex> generate_user_session_token(deleted_user)
+      {:error, :gone}
+
   """
-  @spec generate_user_session_token(User.t()) :: binary()
+  @spec generate_user_session_token(User.t()) :: {:ok, binary()} | {:error, :gone}
   def generate_user_session_token(user) do
     {token, user_token} = UserToken.build_session_token(user)
-    Repo.insert!(user_token)
-    token
+
+    with :ok <- store_token(user_token), do: {:ok, token}
+  end
+
+  # Stores a token for a user, who can be gone by now: deleted since the
+  # caller read them, or while this waited on their deletion. The token's
+  # reference to them then finds nobody, and that is `{:error, :gone}`.
+  defp store_token(%UserToken{} = user_token) do
+    changeset =
+      user_token
+      |> Ecto.Changeset.change()
+      |> Ecto.Changeset.foreign_key_constraint(:user_id)
+
+    case Repo.insert(changeset) do
+      {:ok, %UserToken{}} -> :ok
+      {:error, %Ecto.Changeset{}} -> {:error, :gone}
+    end
   end
 
   @doc """
@@ -644,7 +883,7 @@ defmodule Cake.Accounts do
   end
 
   @doc """
-  Deletes the signed token with the given context.
+  Deletes the session token.
   """
   @spec delete_user_session_token(binary()) :: :ok
   def delete_user_session_token(token) do
@@ -657,25 +896,35 @@ defmodule Cake.Accounts do
   @doc ~S"""
   Delivers the confirmation email instructions to the given user.
 
+  A user whose struct says they are confirmed is sent nothing:
+  `{:error, :already_confirmed}`. Otherwise the link's token is stored
+  first. A user who no longer exists is `{:error, :gone}`: nothing is
+  stored and nothing is mailed.
+
   ## Examples
 
       iex> deliver_user_confirmation_instructions(user, &url(~p"/users/confirm/#{&1}"))
-      {:ok, %{to: ..., body: ...}}
+      {:ok, %Swoosh.Email{}}
 
       iex> deliver_user_confirmation_instructions(confirmed_user, &url(~p"/users/confirm/#{&1}"))
       {:error, :already_confirmed}
 
+      iex> deliver_user_confirmation_instructions(deleted_user, &url(~p"/users/confirm/#{&1}"))
+      {:error, :gone}
+
   """
   @spec deliver_user_confirmation_instructions(User.t(), (String.t() -> String.t())) ::
-          {:ok, map()} | {:error, :already_confirmed}
+          {:ok, map()} | {:error, :already_confirmed | :gone}
   def deliver_user_confirmation_instructions(%User{} = user, confirmation_url_fun)
       when is_function(confirmation_url_fun, 1) do
     if user.confirmed_at do
       {:error, :already_confirmed}
     else
       {encoded_token, user_token} = UserToken.build_email_token(user, "confirm")
-      Repo.insert!(user_token)
-      UserNotifier.deliver_confirmation_instructions(user, confirmation_url_fun.(encoded_token))
+
+      with :ok <- store_token(user_token) do
+        UserNotifier.deliver_confirmation_instructions(user, confirmation_url_fun.(encoded_token))
+      end
     end
   end
 
@@ -683,23 +932,33 @@ defmodule Cake.Accounts do
   Confirms a user by the given token.
 
   If the token matches, the user account is marked as confirmed
-  and the token is deleted.
+  and the token is deleted. The answer is the user as the database has
+  them once confirmed: their role is the one they have now.
+
+  A token that does not match is `:error`. So is a user who no longer
+  exists, whether they were deleted before the call or while it was under
+  way (see `delete_user/1`, "Concurrency"): the link is no longer good.
   """
   @spec confirm_user(binary()) :: {:ok, User.t()} | :error
   def confirm_user(token) do
     with {:ok, query} <- UserToken.verify_email_token_query(token, "confirm"),
          %User{} = user <- Repo.one(query),
-         {:ok, %{user: user}} <- Repo.transaction(confirm_user_multi(user)) do
-      {:ok, user}
+         {:ok, confirmed} <- with_user_locked(user, &confirm/1) do
+      {:ok, confirmed}
     else
       _ -> :error
     end
   end
 
-  defp confirm_user_multi(user) do
-    Ecto.Multi.new()
-    |> Ecto.Multi.update(:user, User.confirm_changeset(user))
-    |> Ecto.Multi.delete_all(:tokens, UserToken.by_user_and_contexts_query(user, ["confirm"]))
+  # Confirms a user read with their row locked, in the transaction that
+  # holds the lock, and drops their pending confirmation links. It answers
+  # with the user as the database then has them: their role is the one they
+  # have now, whatever it was when the caller read them.
+  defp confirm(%User{} = current) do
+    with {:ok, confirmed} <- Repo.update(User.confirm_changeset(current)) do
+      _ = Repo.delete_all(UserToken.by_user_and_contexts_query(current, ["confirm"]))
+      {:ok, confirmed}
+    end
   end
 
   ## Reset password
@@ -707,19 +966,30 @@ defmodule Cake.Accounts do
   @doc ~S"""
   Delivers the reset password email to the given user.
 
+  The link's token is stored first. A user who no longer exists is
+  `{:error, :gone}`: nothing is stored and nothing is mailed.
+
   ## Examples
 
       iex> deliver_user_reset_password_instructions(user, &url(~p"/users/reset_password/#{&1}"))
-      {:ok, %{to: ..., body: ...}}
+      {:ok, %Swoosh.Email{}}
+
+      iex> deliver_user_reset_password_instructions(deleted_user, &url(~p"/users/reset_password/#{&1}"))
+      {:error, :gone}
 
   """
   @spec deliver_user_reset_password_instructions(User.t(), (String.t() -> String.t())) ::
-          {:ok, map()}
+          {:ok, map()} | {:error, :gone}
   def deliver_user_reset_password_instructions(%User{} = user, reset_password_url_fun)
       when is_function(reset_password_url_fun, 1) do
     {encoded_token, user_token} = UserToken.build_email_token(user, "reset_password")
-    Repo.insert!(user_token)
-    UserNotifier.deliver_reset_password_instructions(user, reset_password_url_fun.(encoded_token))
+
+    with :ok <- store_token(user_token) do
+      UserNotifier.deliver_reset_password_instructions(
+        user,
+        reset_password_url_fun.(encoded_token)
+      )
+    end
   end
 
   @doc """
@@ -745,7 +1015,12 @@ defmodule Cake.Accounts do
   end
 
   @doc """
-  Resets the user password.
+  Resets the user password, and deletes the user's sessions and other
+  tokens with it.
+
+  A user who no longer exists is `{:error, :gone}`, whether they were
+  deleted before the call or while it was under way (see `delete_user/1`,
+  "Concurrency").
 
   ## Examples
 
@@ -755,18 +1030,13 @@ defmodule Cake.Accounts do
       iex> reset_user_password(user, %{password: "valid", password_confirmation: "not the same"})
       {:error, %Ecto.Changeset{}}
 
-  """
-  @spec reset_user_password(User.t(), map()) :: {:ok, User.t()} | {:error, Ecto.Changeset.t()}
-  def reset_user_password(user, attrs) do
-    result =
-      Ecto.Multi.new()
-      |> Ecto.Multi.update(:user, User.password_changeset(user, attrs))
-      |> Ecto.Multi.delete_all(:tokens, UserToken.by_user_and_contexts_query(user, :all))
-      |> Repo.transaction()
+      iex> reset_user_password(deleted_user, %{password: "new long password"})
+      {:error, :gone}
 
-    case result do
-      {:ok, %{user: user}} -> {:ok, user}
-      {:error, :user, changeset, _} -> {:error, changeset}
-    end
+  """
+  @spec reset_user_password(User.t(), map()) ::
+          {:ok, User.t()} | {:error, :gone | Ecto.Changeset.t()}
+  def reset_user_password(user, attrs) do
+    set_password(user, User.password_changeset(user, attrs))
   end
 end
