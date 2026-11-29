@@ -5,6 +5,41 @@ defmodule Cake.Search.Backend.OpenSearchTest do
   alias Cake.Search.HTTPClientStub
   alias Cake.Search.Query
 
+  describe "search/1" do
+    test "returns the transport error when the cluster is unreachable" do
+      assert {:error, %Snap.HTTPClient.Error{reason: :no_responder}} =
+               OpenSearch.search(Query.new("docs"))
+    end
+  end
+
+  describe "when the cluster answers 5xx" do
+    # `Cake.Search.HTTPClient` classifies on the status line, so every
+    # backend call reports an unavailable cluster the way it reports an
+    # unreachable one: as a `Snap.HTTPClient.Error`.
+    defp unavailable do
+      HTTPClientStub.put_responder(fn _method, _url, _headers, _body ->
+        HTTPClientStub.json_response(503, %{
+          "error" => %{"type" => "cluster_block_exception", "reason" => "not recovered"},
+          "status" => 503
+        })
+      end)
+    end
+
+    test "search/1 returns the transport-class error" do
+      unavailable()
+
+      assert {:error, %Snap.HTTPClient.Error{reason: :unavailable}} =
+               OpenSearch.search(Query.new("docs"))
+    end
+
+    test "index_document/3 returns the transport-class error" do
+      unavailable()
+
+      assert {:error, %Snap.HTTPClient.Error{reason: :unavailable}} =
+               OpenSearch.index_document("books", %{text: "hello"}, "chunk-1")
+    end
+  end
+
   describe "index_document/3" do
     test "returns :ok when OpenSearch acknowledges the upsert" do
       # A real `_update` reply: Snap decodes the 2xx JSON body and hands the

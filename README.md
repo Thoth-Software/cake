@@ -96,12 +96,13 @@ The application starts children in this order under Cake.Application:
 4. `DNSCluster` — DNS-based node discovery
 5. `Phoenix.PubSub` — pub/sub for LiveView
 6. `Finch` (`Cake.Finch`) — the HTTP client pool for Swoosh's API client, which only the prod config names; the OpenAI and S3 clients go through Req's own pool
-7. `Cake.Search.Deployment` — OpenSearch connection + index creation
-8. `Task.Supervisor` (`Cake.TaskSupervisor`) — shared task supervisor: conversation turn tasks, flat-decomposition sub-search fan-out, and every ingestion fan-out (see "Error Handling in Pipelines" in `docs/architecture/ingestion.md`)
-9. `DynamicSupervisor` (`Cake.ConversationSupervisor`) — supervises the per-session `Conversation` GenServers started via `Conversation.start/1` (`:temporary` children; each stops on its own when its `:owner` LiveView exits)
-10. `CakeWeb.Endpoint` — Phoenix HTTP server (last, so all dependencies are ready)
+7. `Cake.Search.Deployment` — OpenSearch connection
+8. `Cake.Search.CollectionSetup` — creates the search collections once the cluster answers, retrying until it does, then exits (a `:temporary` task: it is gone from the tree after a successful boot)
+9. `Task.Supervisor` (`Cake.TaskSupervisor`) — shared task supervisor: conversation turn tasks, flat-decomposition sub-search fan-out, and every ingestion fan-out (see "Error Handling in Pipelines" in `docs/architecture/ingestion.md`)
+10. `DynamicSupervisor` (`Cake.ConversationSupervisor`) — supervises the per-session `Conversation` GenServers started via `Conversation.start/1` (`:temporary` children; each stops on its own when its `:owner` LiveView exits)
+11. `CakeWeb.Endpoint` — Phoenix HTTP server (last, so all dependencies are ready)
 
-Every `mix test` run starts the application, so this boot order runs in every ExUnit job (`server: false` in test only keeps the endpoint from listening). What the compose smoke test alone adds is the boot of the real stack through `entrypoint.sh` and the assertion that step 7 created both collections (`.claude/rules/compose-smoke.md`).
+Every `mix test` run starts the application, so this boot order runs in every ExUnit job (`server: false` in test only keeps the endpoint from listening). What the compose smoke test alone adds is the boot of the real stack through `entrypoint.sh` and the assertion that step 8 created both collections (`.claude/rules/compose-smoke.md`).
 
 ## The RAG Loop: End-to-End Data Flow
 
