@@ -14,10 +14,19 @@ defmodule Cake.Search.Deployment do
 
   use Snap.Cluster, otp_app: :cake
 
-  alias Cake.Search.Backend
   alias Cake.Search.Backend.OpenSearch
 
   require Logger
+
+  @doc """
+  `Snap.Cluster` init hook: puts `Cake.Search.HTTPClient` in front of the
+  configured HTTP client adapter, so every request this cluster makes is
+  classified by its status line (a 5xx or a 429 is a transport-class error).
+  Doing it here rather than in the config files covers every config the
+  cluster is ever started with, a test's replacement included.
+  """
+  @spec init(keyword()) :: {:ok, keyword()}
+  def init(config), do: {:ok, Cake.Search.HTTPClient.wrap(config)}
 
   @doc """
   Creates every collection in `collections` that the deployment does not
@@ -26,8 +35,9 @@ defmodule Cake.Search.Deployment do
 
   A pass has two ways to fail, and they are reported differently on purpose:
 
-    * the cluster is **not reachable yet** (a transport failure, or a 5xx
-      from the node or from a proxy in front of it): the pass stops and
+    * the cluster is **not reachable yet** (a failed connection, or a 5xx
+      or 429 from the node or from a proxy in front of it, which
+      `Cake.Search.HTTPClient` reports in the same class): the pass stops and
       returns `{:error, {step, error}}`, `step` naming what it was doing
       (`"listing collections"`, `"creating collection 'docs'"`). Running
       the pass again later is safe: it lists again and creates only what is
@@ -37,7 +47,7 @@ defmodule Cake.Search.Deployment do
       answer.
   """
   @spec create_missing_collections([{module(), module()}]) ::
-          :ok | {:error, {String.t(), Backend.search_error()}}
+          :ok | {:error, {String.t(), Snap.HTTPClient.Error.t()}}
   def create_missing_collections(collections) when is_list(collections) do
     case OpenSearch.list_collections() do
       {:ok, existing} ->
@@ -90,33 +100,43 @@ defmodule Cake.Search.Deployment do
       Logger.info("Creating collection '#{name}'...")
 
       case OpenSearch.create_collection(name, OpenSearch.build_mapping(schema)) do
-        :ok -> Logger.info("Successfully created collection '#{name}'")
-        {:error, error} -> unreachable_or_raise(error, "creating collection '#{name}'")
+        :ok ->
+          Logger.info("Successfully created collection '#{name}'")
+
+        # Another application sharing the node created it between this
+        # pass's list and its create: the collection is there.
+        {:error, %Snap.ResponseError{type: "resource_already_exists_exception"}} ->
+          Logger.info("Collection '#{name}' was created meanwhile")
+
+        {:error, error} ->
+          unreachable_or_raise(error, "creating collection '#{name}'")
       end
     end
   end
 
-  defp unreachable_or_raise(%Snap.HTTPClient.Error{} = error, step), do: {:error, {step, error}}
+  # Not reachable yet (a failed connection, or a 5xx or 429 that
+  # `Cake.Search.HTTPClient` put in the same class by its status line) is
+  # returned; anything else is the cluster's refusal and raises.
+  defp unreachable_or_raise(error, step) do
+    case error do
+      %Snap.HTTPClient.Error{} -> {:error, {step, error}}
+      _refusal -> raise refusal_message(error, step)
+    end
+  end
 
-  defp unreachable_or_raise(%{status: status} = error, step)
-       when is_integer(status) and status >= 500,
-       do: {:error, {step, error}}
-
-  defp unreachable_or_raise(%Snap.ResponseError{status: status, message: message}, step) do
-    raise "Application error #{step}: Status #{status}, Message: #{message}"
+  defp refusal_message(%Snap.ResponseError{status: status, message: message}, step) do
+    "Application error #{step}: Status #{status}, Message: #{message}"
   end
 
   # A response Snap could not read as JSON: a `Jason.DecodeError` for a 2xx
   # body, a `Snap.HTTPError` for any other status. (No clause names
   # `Snap.HTTPError`: Snap's specs leave it out of the errors it returns, so
   # dialyzer would call the clause unreachable.)
-  defp unreachable_or_raise(error, step) do
-    raise "Application layer error #{step} (cannot parse JSON): #{Exception.message(error)}"
+  defp refusal_message(error, step) do
+    "Application layer error #{step} (cannot parse JSON): #{Exception.message(error)}"
   end
 
   defp describe_error(%Snap.HTTPClient.Error{reason: reason, origin: origin}) do
     "Reason #{reason}, Origin: #{inspect(origin)}"
   end
-
-  defp describe_error(error), do: Exception.message(error)
 end

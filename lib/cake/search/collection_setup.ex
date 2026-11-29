@@ -8,7 +8,7 @@ defmodule Cake.Search.CollectionSetup do
   registered by the time it runs, and it does one thing: run
   `Cake.Search.Deployment.create_missing_collections/1` until a pass
   completes, then exit. A pass that finds the cluster not reachable yet (a
-  transport failure or a 5xx) is logged as a warning with its reason and
+  failed connection, a 5xx or a 429) is logged as a warning with its reason and
   retried after a delay that doubles from `:initial_ms` up to `:max_ms`,
   for as long as it takes: the search node may come up minutes after the
   application, and nothing else would create the collections when it does.
@@ -54,7 +54,23 @@ defmodule Cake.Search.CollectionSetup do
       |> Keyword.merge(opts)
       |> Keyword.put_new_lazy(:collections, &Deployment.collections/0)
 
+    Enum.each([:initial_ms, :max_ms], &validate_delay!(opts, &1))
+
     Task.start_link(__MODULE__, :run, [opts])
+  end
+
+  # Raised in the caller, before a task exists: a zero delay would retry in
+  # a tight loop.
+  defp validate_delay!(opts, key) do
+    case Keyword.fetch!(opts, key) do
+      delay when is_integer(delay) and delay > 0 ->
+        :ok
+
+      other ->
+        raise ArgumentError,
+              "#{inspect(__MODULE__)} #{inspect(key)} must be a positive integer of " <>
+                "milliseconds, got: #{inspect(other)}"
+    end
   end
 
   @doc """
@@ -86,11 +102,10 @@ defmodule Cake.Search.CollectionSetup do
     end
   end
 
-  defp reason(%{status: status} = error) when is_integer(status) do
-    case Exception.message(error) do
-      "HTTP status " <> _rest = message -> message
-      message -> "HTTP status #{status} #{message}"
-    end
+  # For an unavailable cluster, the status and the start of what it said.
+  defp reason(%Snap.HTTPClient.Error{origin: %Snap.HTTPError{body: body}} = error)
+       when is_binary(body) and body != "" do
+    "#{Exception.message(error)} (#{String.slice(body, 0, 200)})"
   end
 
   defp reason(error), do: Exception.message(error)
