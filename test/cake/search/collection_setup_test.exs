@@ -206,6 +206,72 @@ defmodule Cake.Search.CollectionSetupTest do
     end
   end
 
+  describe "when the cluster is unavailable" do
+    test "a 5xx whose JSON carries no status field, and a 429, are retried like any 5xx" do
+      script_cluster(fn
+        :get, "/_cat/indices", 0 -> HTTPClientStub.json_response(503, %{"error" => "no upstream"})
+        :get, "/_cat/indices", 1 -> refused(429, "rejected_execution_exception", "busy")
+        :get, "/_cat/indices", _nth -> listing(["docs", "chunks_of_books"])
+      end)
+
+      log =
+        capture_log(fn ->
+          task = boot(@retry)
+          assert_receive {:EXIT, ^task, :normal}
+        end)
+
+      assert requests() == List.duplicate({:get, "/_cat/indices"}, 3)
+
+      assert retries_logged(log, "HTTP status 503") == [{1, 1}]
+      assert retries_logged(log, "HTTP status 429") == [{2, 2}]
+    end
+  end
+
+  describe "when another application creates a collection first" do
+    # Several applications share one search node and can boot together: each
+    # lists, sees the collection missing, and creates it. The node answers
+    # all but one with a 400 `resource_already_exists_exception`, which is
+    # not a refusal: the collection is there.
+    test "an already-exists answer counts as created, and the pass goes on to the next collection" do
+      script_cluster(fn
+        :get, "/_cat/indices", _nth ->
+          listing([])
+
+        :put, @docs_path, _nth ->
+          refused(400, "resource_already_exists_exception", "index [docs/abc] already exists")
+
+        :put, @chunks_path, _nth ->
+          created("chunks_of_books")
+      end)
+
+      task = boot(@retry)
+
+      assert_receive {:EXIT, ^task, :normal}
+
+      assert requests() == [
+               {:get, "/_cat/indices"},
+               {:put, @docs_path},
+               {:put, @chunks_path}
+             ]
+    end
+  end
+
+  describe "start_link/1 options" do
+    test "refuses a delay that is not a positive integer, before any task starts" do
+      for bad <- [
+            [initial_ms: 0],
+            [max_ms: 0],
+            [initial_ms: -1],
+            [max_ms: 1.5],
+            [initial_ms: nil]
+          ] do
+        assert_raise ArgumentError, ~r/positive integer/, fn ->
+          CollectionSetup.start_link(bad)
+        end
+      end
+    end
+  end
+
   describe "when the cluster refuses" do
     test "a rejected mapping fails loudly: the task raises, and nothing is retried" do
       deployment = Process.whereis(Deployment)

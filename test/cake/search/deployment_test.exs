@@ -36,7 +36,28 @@ defmodule Cake.Search.DeploymentTest do
         })
       )
 
-      assert {:error, {"listing collections", %Snap.ResponseError{status: 503}}} =
+      assert {:error, {"listing collections", %Snap.HTTPClient.Error{reason: :unavailable}}} =
+               Deployment.create_missing_collections(Deployment.collections())
+    end
+
+    test "returns a 5xx whose JSON carries no status field the same way" do
+      answer_every_request_with(
+        HTTPClientStub.json_response(503, %{"error" => "no healthy upstream"})
+      )
+
+      assert {:error, {"listing collections", %Snap.HTTPClient.Error{reason: :unavailable}}} =
+               Deployment.create_missing_collections(Deployment.collections())
+    end
+
+    test "returns a 429 the same way" do
+      answer_every_request_with(
+        HTTPClientStub.json_response(429, %{
+          "error" => %{"type" => "rejected_execution_exception", "reason" => "busy"},
+          "status" => 429
+        })
+      )
+
+      assert {:error, {"listing collections", %Snap.HTTPClient.Error{reason: :unavailable}}} =
                Deployment.create_missing_collections(Deployment.collections())
     end
 

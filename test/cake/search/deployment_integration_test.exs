@@ -73,5 +73,22 @@ defmodule Cake.Search.DeploymentIntegrationTest do
       assert collection in listed
       assert server_mapping!(collection)["embedding"]["type"] == "knn_vector"
     end
+
+    test "several applications booting at once all complete, and the collection exists once",
+         %{collection: collection} do
+      results =
+        1..4
+        |> Enum.map(fn _n ->
+          Task.async(fn ->
+            CollectionSetup.run(initial_ms: 1, max_ms: 1, collections: @collections)
+          end)
+        end)
+        |> Task.await_many()
+
+      assert results == [:ok, :ok, :ok, :ok]
+
+      assert {:ok, listed} = OpenSearch.list_collections()
+      assert Enum.count(listed, &(&1 == collection)) == 1
+    end
   end
 end
