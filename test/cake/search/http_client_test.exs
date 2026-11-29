@@ -63,6 +63,19 @@ defmodule Cake.Search.HTTPClientTest do
     end
   end
 
+  describe "an exit from the wrapped adapter" do
+    # Finch exits, in the calling process, when its pool goes away during a
+    # checkout.
+    test "comes back as a transport-class error that says what the exit was" do
+      HTTPClientStub.put_responder(fn _method, _url, _headers, _body -> exit(:pool_down) end)
+
+      assert {:error, %Snap.HTTPClient.Error{reason: :adapter_exited} = error} =
+               Deployment.get("/")
+
+      assert Exception.message(error) =~ "pool_down"
+    end
+  end
+
   describe "a response that says the cluster is not available" do
     test "a 503 with OpenSearch's JSON error becomes a transport-class error carrying the status and body" do
       body =

@@ -446,6 +446,25 @@ defmodule Cake.Search.CollectionSetupTest do
     end
   end
 
+  describe "when the HTTP client itself exits" do
+    test "the request is an error like any failed connection: logged and retried" do
+      script_cluster(fn
+        :get, "/_cat/indices", 0 -> exit(:pool_down)
+        :get, "/_cat/indices", _nth -> listing(["docs", "chunks_of_books"])
+        :get, @docs_mapping_path, _nth -> mapping("docs")
+        :get, @chunks_mapping_path, _nth -> mapping("chunks_of_books")
+      end)
+
+      log =
+        capture_log(fn ->
+          task = boot(@retry)
+          assert_receive {:EXIT, ^task, :normal}
+        end)
+
+      assert [{1, 1}] = retries_logged(log, "[^\\n]*pool_down")
+    end
+  end
+
   describe "the retry warning" do
     # The warning quotes the start of what an unavailable cluster said. That
     # text comes from outside, so it must never cost the log line itself.
@@ -468,7 +487,10 @@ defmodule Cake.Search.CollectionSetupTest do
     end
 
     test "carries no control character or Unicode line separator from the response body" do
-      body = "a\e[2J\e[31mRED b\u2028c\u0085d\0e\bf"
+      # Escape sequences, a line and a paragraph separator, NUL, backspace,
+      # and format characters: a right-to-left override and a zero-width
+      # space.
+      body = "a\e[2J\e[31mRED b\u2028c\u0085d\0e\bf \u202Edesrever\u202C z\u200Bw"
 
       script_cluster(fn
         :get, "/_cat/indices", 0 -> unavailable_with_body(body)
@@ -491,8 +513,33 @@ defmodule Cake.Search.CollectionSetupTest do
       [_prefix, text] = String.split(warning, "HTTP status 503", parts: 2)
       [quoted, _rest] = String.split(text, " while listing collections", parts: 2)
 
-      refute quoted =~ ~r/[\p{Cc}\p{Zl}\p{Zp}]/u
+      refute quoted =~ ~r/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
       assert quoted =~ "RED"
+    end
+
+    test "is bounded in bytes, however few characters the response body is made of" do
+      # Two graphemes, a hundred kilobytes: one letter under 50 000
+      # combining accents.
+      body = "a" <> String.duplicate("\u0301", 50_000) <> "b"
+
+      script_cluster(fn
+        :get, "/_cat/indices", 0 -> unavailable_with_body(body)
+        :get, "/_cat/indices", _nth -> listing(["docs", "chunks_of_books"])
+        :get, @docs_mapping_path, _nth -> mapping("docs")
+        :get, @chunks_mapping_path, _nth -> mapping("chunks_of_books")
+      end)
+
+      log =
+        capture_log(fn ->
+          task = boot(@retry)
+          assert_receive {:EXIT, ^task, :normal}
+        end)
+
+      assert [warning] =
+               log |> String.split("\n") |> Enum.filter(&(&1 =~ "HTTP status 503"))
+
+      assert byte_size(warning) < 2_000
+      assert String.valid?(warning)
     end
 
     test "is still written when the HTTP client raises with a message that is not text" do
