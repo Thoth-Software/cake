@@ -37,6 +37,27 @@ defmodule Cake.Search.CollectionSetupTest do
      }}
   end
 
+  @docs_mapping_path "/docs/_mapping"
+  @chunks_mapping_path "/chunks_of_books/_mapping"
+  @both_checked [{:get, @docs_mapping_path}, {:get, @chunks_mapping_path}]
+
+  # `GET /<index>/_mapping`: keyed by the index, with the type of its
+  # `embedding` field. "knn_vector" is what Cake's own mapping declares;
+  # "float" is what OpenSearch infers when an indexing request creates the
+  # index on its own.
+  defp mapping(name, embedding_type \\ "knn_vector") do
+    HTTPClientStub.json_response(200, %{
+      name => %{
+        "mappings" => %{
+          "properties" => %{
+            "text" => %{"type" => "text"},
+            "embedding" => %{"type" => embedding_type}
+          }
+        }
+      }
+    })
+  end
+
   defp created(name) do
     HTTPClientStub.json_response(200, %{
       "acknowledged" => true,
@@ -53,6 +74,10 @@ defmodule Cake.Search.CollectionSetupTest do
        body: "<html><body>502 Bad Gateway</body></html>",
        headers: [{"content-type", "text/html"}]
      }}
+  end
+
+  defp unavailable_with_body(body) do
+    {:ok, %Snap.HTTPClient.Response{status: 503, body: body, headers: []}}
   end
 
   defp refused(status, type, reason) do
@@ -131,6 +156,7 @@ defmodule Cake.Search.CollectionSetupTest do
       script_cluster(fn
         :get, "/_cat/indices", nth when nth < 5 -> transport_error(:econnrefused)
         :get, "/_cat/indices", _nth -> listing(["docs"])
+        :get, @docs_mapping_path, _nth -> mapping("docs")
         :put, @chunks_path, _nth -> created("chunks_of_books")
       end)
 
@@ -143,9 +169,11 @@ defmodule Cake.Search.CollectionSetupTest do
           assert_receive {:EXIT, ^task, :normal}
         end)
 
-      # Six lists (five refused connections, one answer), then the one create.
-      assert {lists, [{:put, @chunks_path}]} = Enum.split(requests(), 6)
+      # Six lists (five refused connections, one answer); then the existing
+      # collection's mapping is checked and the missing one created.
+      assert {lists, rest} = Enum.split(requests(), 6)
       assert lists == List.duplicate({:get, "/_cat/indices"}, 6)
+      assert rest == [{:get, @docs_mapping_path}, {:put, @chunks_path}]
 
       # Every failed attempt is logged with its reason; the delay doubles
       # from :initial_ms and stops growing at :max_ms.
@@ -162,7 +190,8 @@ defmodule Cake.Search.CollectionSetupTest do
         :put, @docs_path, 1 -> created("docs")
         :put, @chunks_path, 2 -> transport_error(:closed)
         :get, "/_cat/indices", 3 -> listing(["docs"])
-        :put, @chunks_path, 4 -> created("chunks_of_books")
+        :get, @docs_mapping_path, 4 -> mapping("docs")
+        :put, @chunks_path, 5 -> created("chunks_of_books")
       end)
 
       log =
@@ -176,6 +205,7 @@ defmodule Cake.Search.CollectionSetupTest do
                {:put, @docs_path},
                {:put, @chunks_path},
                {:get, "/_cat/indices"},
+               {:get, @docs_mapping_path},
                {:put, @chunks_path}
              ]
 
@@ -189,6 +219,8 @@ defmodule Cake.Search.CollectionSetupTest do
         :get, "/_cat/indices", 0 -> bad_gateway()
         :get, "/_cat/indices", 1 -> refused(503, "cluster_block_exception", "not recovered")
         :get, "/_cat/indices", _nth -> listing(["docs", "chunks_of_books"])
+        :get, @docs_mapping_path, _nth -> mapping("docs")
+        :get, @chunks_mapping_path, _nth -> mapping("chunks_of_books")
       end)
 
       log =
@@ -197,8 +229,9 @@ defmodule Cake.Search.CollectionSetupTest do
           assert_receive {:EXIT, ^task, :normal}
         end)
 
-      # Nothing was missing, so nothing is created.
-      assert requests() == List.duplicate({:get, "/_cat/indices"}, 3)
+      # Nothing was missing, so nothing is created: both are only checked.
+      assert requests() ==
+               List.duplicate({:get, "/_cat/indices"}, 3) ++ @both_checked
 
       assert retries_logged(log, "HTTP status 502") == [{1, 1}]
       assert retries_logged(log, "HTTP status 503") == [{2, 2}]
@@ -212,6 +245,8 @@ defmodule Cake.Search.CollectionSetupTest do
         :get, "/_cat/indices", 0 -> HTTPClientStub.json_response(503, %{"error" => "no upstream"})
         :get, "/_cat/indices", 1 -> refused(429, "rejected_execution_exception", "busy")
         :get, "/_cat/indices", _nth -> listing(["docs", "chunks_of_books"])
+        :get, @docs_mapping_path, _nth -> mapping("docs")
+        :get, @chunks_mapping_path, _nth -> mapping("chunks_of_books")
       end)
 
       log =
@@ -220,7 +255,8 @@ defmodule Cake.Search.CollectionSetupTest do
           assert_receive {:EXIT, ^task, :normal}
         end)
 
-      assert requests() == List.duplicate({:get, "/_cat/indices"}, 3)
+      assert requests() ==
+               List.duplicate({:get, "/_cat/indices"}, 3) ++ @both_checked
 
       assert retries_logged(log, "HTTP status 503") == [{1, 1}]
       assert retries_logged(log, "HTTP status 429") == [{2, 2}]
@@ -240,6 +276,11 @@ defmodule Cake.Search.CollectionSetupTest do
         :put, @docs_path, _nth ->
           refused(400, "resource_already_exists_exception", "index [docs/abc] already exists")
 
+        # Created by someone else, so its mapping is checked like any
+        # collection this pass did not create.
+        :get, @docs_mapping_path, _nth ->
+          mapping("docs")
+
         :put, @chunks_path, _nth ->
           created("chunks_of_books")
       end)
@@ -251,8 +292,146 @@ defmodule Cake.Search.CollectionSetupTest do
       assert requests() == [
                {:get, "/_cat/indices"},
                {:put, @docs_path},
+               {:get, @docs_mapping_path},
                {:put, @chunks_path}
              ]
+    end
+  end
+
+  describe "when a collection exists with a mapping Cake did not build" do
+    # An indexing request that reaches the node before the collection exists
+    # makes OpenSearch create the index itself, with an inferred mapping:
+    # `embedding` becomes a float field and vector search on it can never
+    # work. That can happen in the gap between the node coming up and the
+    # next retry. The data cannot be fixed in place, so the pass says so and
+    # stops.
+    test "fails loudly naming the collection, and nothing is retried" do
+      script_cluster(fn
+        :get, "/_cat/indices", _nth -> listing(["docs"])
+        :get, @docs_mapping_path, _nth -> mapping("docs", "float")
+      end)
+
+      capture_log(fn ->
+        task = boot(@retry)
+
+        assert_receive {:EXIT, ^task, {%RuntimeError{message: message}, _stacktrace}}
+        assert message =~ "collection 'docs'"
+        assert message =~ "knn_vector"
+        assert message =~ "float"
+      end)
+
+      assert requests() == [{:get, "/_cat/indices"}, {:get, @docs_mapping_path}]
+    end
+
+    test "a collection another application has just created is checked the same way" do
+      script_cluster(fn
+        :get, "/_cat/indices", _nth ->
+          listing([])
+
+        :put, @docs_path, _nth ->
+          refused(400, "resource_already_exists_exception", "index [docs/abc] already exists")
+
+        :get, @docs_mapping_path, _nth ->
+          mapping("docs", "float")
+      end)
+
+      capture_log(fn ->
+        task = boot(@retry)
+
+        assert_receive {:EXIT, ^task, {%RuntimeError{message: message}, _stacktrace}}
+        assert message =~ "collection 'docs'"
+      end)
+
+      assert requests() == [
+               {:get, "/_cat/indices"},
+               {:put, @docs_path},
+               {:get, @docs_mapping_path}
+             ]
+    end
+
+    test "an unavailable cluster while checking is retried, not a failure" do
+      script_cluster(fn
+        :get, "/_cat/indices", _nth -> listing(["docs", "chunks_of_books"])
+        :get, @docs_mapping_path, 1 -> transport_error(:closed)
+        :get, @docs_mapping_path, _nth -> mapping("docs")
+        :get, @chunks_mapping_path, _nth -> mapping("chunks_of_books")
+      end)
+
+      log =
+        capture_log(fn ->
+          task = boot(@retry)
+          assert_receive {:EXIT, ^task, :normal}
+        end)
+
+      assert retries_logged(log, :closed) == [{1, 1}]
+    end
+  end
+
+  describe "when the HTTP client itself raises" do
+    # Finch raises, rather than returning an error, when no pooled connection
+    # frees up in time: a node that accepts connections and then hangs.
+    test "the request is an error like any failed connection: logged and retried" do
+      script_cluster(fn
+        :get, "/_cat/indices", 0 ->
+          raise "Finch was unable to provide a connection within the timeout"
+
+        :get, "/_cat/indices", _nth ->
+          listing(["docs", "chunks_of_books"])
+
+        :get, @docs_mapping_path, _nth ->
+          mapping("docs")
+
+        :get, @chunks_mapping_path, _nth ->
+          mapping("chunks_of_books")
+      end)
+
+      log =
+        capture_log(fn ->
+          task = boot(@retry)
+          assert_receive {:EXIT, ^task, :normal}
+        end)
+
+      assert retries_logged(log, "Finch was unable to provide a connection") == [{1, 1}]
+    end
+  end
+
+  describe "the retry warning" do
+    # The warning quotes the start of what an unavailable cluster said. That
+    # text comes from outside, so it must never cost the log line itself.
+    test "stays on one line when the response body has line breaks" do
+      script_cluster(fn
+        :get, "/_cat/indices", 0 -> unavailable_with_body("upstream\nconnect\r\nerror")
+        :get, "/_cat/indices", _nth -> listing(["docs", "chunks_of_books"])
+        :get, @docs_mapping_path, _nth -> mapping("docs")
+        :get, @chunks_mapping_path, _nth -> mapping("chunks_of_books")
+      end)
+
+      log =
+        capture_log(fn ->
+          task = boot(@retry)
+          assert_receive {:EXIT, ^task, :normal}
+        end)
+
+      # retries_logged/2 matches within a single line.
+      assert retries_logged(log, "HTTP status 503 \\(upstream connect error\\)") == [{1, 1}]
+    end
+
+    test "is still written when the response body is not text" do
+      script_cluster(fn
+        :get, "/_cat/indices", 0 -> unavailable_with_body(<<31, 139, 8, 0, 255, 254, 0>>)
+        :get, "/_cat/indices", _nth -> listing(["docs", "chunks_of_books"])
+        :get, @docs_mapping_path, _nth -> mapping("docs")
+        :get, @chunks_mapping_path, _nth -> mapping("chunks_of_books")
+      end)
+
+      log =
+        capture_log(fn ->
+          task = boot(@retry)
+          assert_receive {:EXIT, ^task, :normal}
+        end)
+
+      assert retries_logged(log, "HTTP status 503") == [{1, 1}]
+      assert String.valid?(log)
     end
   end
 

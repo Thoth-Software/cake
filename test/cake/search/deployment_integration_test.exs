@@ -90,5 +90,17 @@ defmodule Cake.Search.DeploymentIntegrationTest do
       assert {:ok, listed} = OpenSearch.list_collections()
       assert Enum.count(listed, &(&1 == collection)) == 1
     end
+
+    test "refuses a collection an indexing request created on its own",
+         %{collection: collection} do
+      # No collection yet: the node creates the index for this request, with
+      # a mapping it infers.
+      assert :ok = OpenSearch.index_document(collection, %{id: "1", embedding: [0.5, 0.5]}, "1")
+      refute server_mapping!(collection)["embedding"]["type"] == "knn_vector"
+
+      assert_raise RuntimeError, ~r/knn_vector/, fn ->
+        CollectionSetup.run(initial_ms: 1, max_ms: 1, collections: @collections)
+      end
+    end
   end
 end

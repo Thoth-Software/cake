@@ -16,7 +16,10 @@ defmodule Cake.Search.HTTPClientPropertyTest do
   defp body do
     one_of([
       constant(""),
-      string(:printable),
+      # Text that is not JSON. (JSON that is not an object, such as `1` or
+      # `[]`, is left out: for a non-2xx status Snap raises on it instead of
+      # returning an error, with or without this adapter.)
+      map(string(:printable), &("~" <> &1)),
       map(integer(100..599), fn status ->
         Jason.encode!(%{
           "error" => %{"type" => "some_exception", "reason" => "x"},

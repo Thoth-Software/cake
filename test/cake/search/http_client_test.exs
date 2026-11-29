@@ -32,6 +32,35 @@ defmodule Cake.Search.HTTPClientTest do
 
       assert {:ok, ^config} = Deployment.init(config)
     end
+
+    test "init/1 keeps the wrapped adapter's own options where that adapter looks for them" do
+      # Snap's Finch adapter reads its options (`accept_encoding` at request
+      # time, the pool options at start) from the options of whatever
+      # `:http_client_adapter` names, so they have to sit beside `:adapter`.
+      finch = {Snap.HTTPClient.Adapters.Finch, accept_encoding: false, pool_size: 3}
+
+      assert {:ok, config} =
+               Deployment.init(url: "http://localhost:9200", http_client_adapter: finch)
+
+      assert {Cake.Search.HTTPClient, opts} = Keyword.fetch!(config, :http_client_adapter)
+      assert Keyword.fetch!(opts, :adapter) == Snap.HTTPClient.Adapters.Finch
+      assert Keyword.fetch!(opts, :accept_encoding) == false
+      assert Keyword.fetch!(opts, :pool_size) == 3
+    end
+  end
+
+  describe "an exception from the wrapped adapter" do
+    test "comes back as a transport-class error carrying the exception, not as a raise" do
+      HTTPClientStub.put_responder(fn _method, _url, _headers, _body ->
+        raise "Finch was unable to provide a connection within the timeout"
+      end)
+
+      assert {:error, %Snap.HTTPClient.Error{reason: :adapter_raised, origin: origin} = error} =
+               Deployment.get("/")
+
+      assert %RuntimeError{} = origin
+      assert Exception.message(error) =~ "Finch was unable to provide a connection"
+    end
   end
 
   describe "a response that says the cluster is not available" do

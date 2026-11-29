@@ -75,6 +75,59 @@ defmodule Cake.Search.DeploymentTest do
     end
   end
 
+  describe "create_missing_collections/1 with a collection that already exists" do
+    defp answer(replies) when is_map(replies) do
+      test_pid = self()
+
+      HTTPClientStub.put_responder(fn method, url, _headers, _body ->
+        path = URI.parse(url).path
+        send(test_pid, {:request, method, path})
+        Map.fetch!(replies, path)
+      end)
+    end
+
+    defp listing(names) do
+      {:ok,
+       %Snap.HTTPClient.Response{
+         status: 200,
+         body: Jason.encode!(Enum.map(names, &%{"index" => &1})),
+         headers: []
+       }}
+    end
+
+    defp mapping(name, embedding_type) do
+      HTTPClientStub.json_response(200, %{
+        name => %{"mappings" => %{"properties" => %{"embedding" => %{"type" => embedding_type}}}}
+      })
+    end
+
+    @collections [{Cake.Documents.ParsedDocument, Cake.Documents.ParsedDocument}]
+
+    test "leaves it alone when its embedding field is the vector field Cake declares" do
+      answer(%{
+        "/_cat/indices" => listing(["docs"]),
+        "/docs/_mapping" => mapping("docs", "knn_vector")
+      })
+
+      assert :ok = Deployment.create_missing_collections(@collections)
+
+      assert_received {:request, :get, "/_cat/indices"}
+      assert_received {:request, :get, "/docs/_mapping"}
+      refute_received {:request, _method, _path}
+    end
+
+    test "raises when its embedding field is anything else: the index was not built by Cake" do
+      answer(%{
+        "/_cat/indices" => listing(["docs"]),
+        "/docs/_mapping" => mapping("docs", "float")
+      })
+
+      assert_raise RuntimeError, ~r/collection 'docs'.*knn_vector.*float/s, fn ->
+        Deployment.create_missing_collections(@collections)
+      end
+    end
+  end
+
   describe "create_collections_unless_exist/2 (one pass, no retry)" do
     test "raises on a transport error, naming the reason, after its one request" do
       answer_every_request_with(transport_error(:econnrefused))
