@@ -7,7 +7,8 @@ defmodule CakeWeb.UserSessionControllerConcurrencyTest do
   commit in between: the check found the user, and the session would refer
   to one who is gone. The log-in is then refused as a wrong username or
   password, as it is for anyone who tries a moment later. Nothing in the
-  answer says that the username existed (README, "The Account Pages").
+  answer says that the username existed (`docs/architecture/web.md`, "The
+  Account Pages").
 
   The interleaving is fixed as `Cake.AccountsConcurrencyPropertyTest` fixes
   its own, with `Cake.ConcurrencyHelpers`: the deletion is held uncommitted
