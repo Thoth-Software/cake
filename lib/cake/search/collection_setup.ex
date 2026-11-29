@@ -103,12 +103,24 @@ defmodule Cake.Search.CollectionSetup do
   end
 
   # For an unavailable cluster, the status and the start of what it said.
+  # The text comes from outside, so it is kept to one line of valid UTF-8:
+  # anything else can split the log line or cost it altogether.
   defp reason(%Snap.HTTPClient.Error{origin: %Snap.HTTPError{body: body}} = error)
        when is_binary(body) and body != "" do
-    "#{Exception.message(error)} (#{String.slice(body, 0, 200)})"
+    one_line("#{Exception.message(error)} (#{excerpt(body)})")
   end
 
-  defp reason(error), do: Exception.message(error)
+  defp reason(error), do: one_line(Exception.message(error))
+
+  defp excerpt(body) do
+    if String.valid?(body) do
+      String.slice(body, 0, 200)
+    else
+      "#{byte_size(body)} bytes, not text"
+    end
+  end
+
+  defp one_line(text), do: text |> String.replace(~r/\s+/, " ") |> String.trim()
 
   # Scheme, host and port only: the configured URL may carry credentials.
   defp cluster_address do

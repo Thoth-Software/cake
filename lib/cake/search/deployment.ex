@@ -33,6 +33,11 @@ defmodule Cake.Search.Deployment do
   have yet, leaving existing ones untouched: one pass, no retry. Each entry
   is `{name_module, mapping_schema}` as in `collections/0`.
 
+  A collection the pass did not create itself (one that already existed, or
+  one another application created meanwhile) has its `embedding` mapping
+  checked against the declared one, and a mismatch raises: such an index
+  was created by an indexing request, with an inferred mapping.
+
   A pass has two ways to fail, and they are reported differently on purpose:
 
     * the cluster is **not reachable yet** (a failed connection, or a 5xx
@@ -96,10 +101,12 @@ defmodule Cake.Search.Deployment do
   defp create_collection_if_missing(existing, name, schema) do
     if name in existing do
       Logger.info("Collection '#{name}' already exists")
+      check_mapping(name, schema)
     else
       Logger.info("Creating collection '#{name}'...")
+      mapping = OpenSearch.build_mapping(schema)
 
-      case OpenSearch.create_collection(name, OpenSearch.build_mapping(schema)) do
+      case OpenSearch.create_collection(name, mapping) do
         :ok ->
           Logger.info("Successfully created collection '#{name}'")
 
@@ -107,11 +114,48 @@ defmodule Cake.Search.Deployment do
         # pass's list and its create: the collection is there.
         {:error, %Snap.ResponseError{type: "resource_already_exists_exception"}} ->
           Logger.info("Collection '#{name}' was created meanwhile")
+          check_mapping(name, schema)
 
         {:error, error} ->
           unreachable_or_raise(error, "creating collection '#{name}'")
       end
     end
+  end
+
+  # A collection this pass did not create may not be one Cake built: an
+  # indexing request that reaches the node before the collection exists
+  # makes OpenSearch create the index itself, with an inferred mapping in
+  # which `embedding` is a float field, and vector search on it can never
+  # work. The mapping of an index cannot be changed in place, so that is a
+  # failure a person has to resolve.
+  defp check_mapping(name, schema) do
+    declared = OpenSearch.build_mapping(schema).mappings.properties
+
+    with %{embedding: %{type: type}} <- declared,
+         {:ok, response} <- Snap.Indexes.get_mapping(__MODULE__, name) do
+      case embedding_type(response) do
+        ^type -> :ok
+        found -> raise foreign_mapping_message(name, type, found)
+      end
+    else
+      {:error, error} -> unreachable_or_raise(error, "checking collection '#{name}'")
+      _no_embedding_field -> :ok
+    end
+  end
+
+  # The response is keyed by the (namespaced) index name; it has one key.
+  defp embedding_type(response) do
+    response
+    |> Map.values()
+    |> List.first(%{})
+    |> get_in(["mappings", "properties", "embedding", "type"])
+  end
+
+  defp foreign_mapping_message(name, declared, found) do
+    "Existing collection '#{name}' was not built by Cake: its `embedding` field should be " <>
+      "#{declared} and is #{found || "absent"}. An indexing request that reached the cluster " <>
+      "before the collection existed makes OpenSearch create it with an inferred mapping. " <>
+      "Delete the index and restart the application to have it created properly."
   end
 
   # Not reachable yet (a failed connection, or a 5xx or 429 that
