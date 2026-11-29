@@ -5,6 +5,14 @@ defmodule Cake.Search.DeploymentTest do
   alias Cake.Search.Deployment
   alias Cake.Search.HTTPClientStub
 
+  # Passed in explicitly, never read from `:search_collections`: the
+  # "is overridable" test below replaces that global config for a moment,
+  # and this module's tests share the VM with every other async test.
+  @configured [
+    {Cake.Documents.ParsedDocument, Cake.Documents.ParsedDocument},
+    {Cake.Books.ParsedBook, Cake.Books.Chunk}
+  ]
+
   defp transport_error(reason), do: {:error, Snap.HTTPClient.Error.new(reason, :deployment_test)}
 
   # Serves this test's Snap requests with `reply` and reports each to the test.
@@ -22,7 +30,7 @@ defmodule Cake.Search.DeploymentTest do
       answer_every_request_with(transport_error(:econnrefused))
 
       assert {:error, {"listing collections", %Snap.HTTPClient.Error{reason: :econnrefused}}} =
-               Deployment.create_missing_collections(Deployment.collections())
+               Deployment.create_missing_collections(@configured)
 
       assert_received {:request, :get, "/_cat/indices"}
       refute_received {:request, _method, _path}
@@ -37,7 +45,7 @@ defmodule Cake.Search.DeploymentTest do
       )
 
       assert {:error, {"listing collections", %Snap.HTTPClient.Error{reason: :unavailable}}} =
-               Deployment.create_missing_collections(Deployment.collections())
+               Deployment.create_missing_collections(@configured)
     end
 
     test "returns a 5xx whose JSON carries no status field the same way" do
@@ -46,7 +54,7 @@ defmodule Cake.Search.DeploymentTest do
       )
 
       assert {:error, {"listing collections", %Snap.HTTPClient.Error{reason: :unavailable}}} =
-               Deployment.create_missing_collections(Deployment.collections())
+               Deployment.create_missing_collections(@configured)
     end
 
     test "returns a 429 the same way" do
@@ -58,7 +66,7 @@ defmodule Cake.Search.DeploymentTest do
       )
 
       assert {:error, {"listing collections", %Snap.HTTPClient.Error{reason: :unavailable}}} =
-               Deployment.create_missing_collections(Deployment.collections())
+               Deployment.create_missing_collections(@configured)
     end
 
     test "raises when the cluster refuses the request" do
@@ -70,7 +78,7 @@ defmodule Cake.Search.DeploymentTest do
       )
 
       assert_raise RuntimeError, ~r/Application error listing collections: Status 403/, fn ->
-        Deployment.create_missing_collections(Deployment.collections())
+        Deployment.create_missing_collections(@configured)
       end
     end
   end
@@ -116,6 +124,20 @@ defmodule Cake.Search.DeploymentTest do
       refute_received {:request, _method, _path}
     end
 
+    test "still creates what is missing before it raises for the one that is wrong" do
+      answer(%{
+        "/_cat/indices" => listing(["docs"]),
+        "/docs/_mapping" => mapping("docs", "float"),
+        "/chunks_of_books" => HTTPClientStub.json_response(200, %{"acknowledged" => true})
+      })
+
+      assert_raise RuntimeError, ~r/collection 'docs'/, fn ->
+        Deployment.create_missing_collections(@configured)
+      end
+
+      assert_received {:request, :put, "/chunks_of_books"}
+    end
+
     test "raises when its embedding field is anything else: the index was not built by Cake" do
       answer(%{
         "/_cat/indices" => listing(["docs"]),
@@ -137,7 +159,7 @@ defmodule Cake.Search.DeploymentTest do
                    fn ->
                      Deployment.create_collections_unless_exist(
                        Process.whereis(Deployment),
-                       Deployment.collections()
+                       @configured
                      )
                    end
 

@@ -21,6 +21,11 @@ defmodule Cake.Search.CollectionSetupTest do
   # child's `:initial_ms` and `:max_ms` options.
   @retry [initial_ms: 1, max_ms: 4]
 
+  @collections [
+    {Cake.Documents.ParsedDocument, Cake.Documents.ParsedDocument},
+    {Cake.Books.ParsedBook, Cake.Books.Chunk}
+  ]
+
   @docs_path "/docs"
   @chunks_path "/chunks_of_books"
 
@@ -98,18 +103,33 @@ defmodule Cake.Search.CollectionSetupTest do
       nth = :counters.get(seen, 1)
       :counters.add(seen, 1, 1)
       send(test_pid, {:request, method, path})
-      script.(method, path, nth)
+
+      try do
+        script.(method, path, nth)
+      rescue
+        # A request the script has no clause for. `Cake.Search.HTTPClient`
+        # turns whatever a responder raises into an error the child retries,
+        # so the test is told directly (`requests/0` refuses to go on).
+        error in FunctionClauseError ->
+          send(test_pid, {:unscripted, method, path, nth})
+          reraise error, __STACKTRACE__
+      end
     end)
   end
 
   # Starts the child as a supervisor would and returns the task.
+  #
+  # The collection list is passed in, never read from `:search_collections`:
+  # that config is global, and another async test replaces it for a moment.
   defp boot(opts) do
     Process.flag(:trap_exit, true)
-    assert {:ok, task} = CollectionSetup.start_link(opts)
+    assert {:ok, task} = CollectionSetup.start_link([collections: @collections] ++ opts)
     task
   end
 
   defp requests(acc \\ []) do
+    refute_received {:unscripted, _method, _path, _nth}
+
     receive do
       {:request, method, path} -> requests([{method, path} | acc])
     after
@@ -303,12 +323,15 @@ defmodule Cake.Search.CollectionSetupTest do
     # makes OpenSearch create the index itself, with an inferred mapping:
     # `embedding` becomes a float field and vector search on it can never
     # work. That can happen in the gap between the node coming up and the
-    # next retry. The data cannot be fixed in place, so the pass says so and
-    # stops.
-    test "fails loudly naming the collection, and nothing is retried" do
+    # next retry. The data cannot be fixed in place, so the pass says so.
+    # It says so last: every other collection is still created or checked
+    # first, or the next indexing request would make the node create those
+    # on its own as well.
+    test "fails loudly naming the collection, after creating the collections that are missing" do
       script_cluster(fn
         :get, "/_cat/indices", _nth -> listing(["docs"])
         :get, @docs_mapping_path, _nth -> mapping("docs", "float")
+        :put, @chunks_path, _nth -> created("chunks_of_books")
       end)
 
       capture_log(fn ->
@@ -318,9 +341,33 @@ defmodule Cake.Search.CollectionSetupTest do
         assert message =~ "collection 'docs'"
         assert message =~ "knn_vector"
         assert message =~ "float"
+        refute message =~ "chunks_of_books"
       end)
 
-      assert requests() == [{:get, "/_cat/indices"}, {:get, @docs_mapping_path}]
+      # The pass went on past the bad collection, and nothing is retried.
+      assert requests() == [
+               {:get, "/_cat/indices"},
+               {:get, @docs_mapping_path},
+               {:put, @chunks_path}
+             ]
+    end
+
+    test "names every collection that is wrong, in one failure" do
+      script_cluster(fn
+        :get, "/_cat/indices", _nth -> listing(["docs", "chunks_of_books"])
+        :get, @docs_mapping_path, _nth -> mapping("docs", "float")
+        :get, @chunks_mapping_path, _nth -> mapping("chunks_of_books", "float")
+      end)
+
+      capture_log(fn ->
+        task = boot(@retry)
+
+        assert_receive {:EXIT, ^task, {%RuntimeError{message: message}, _stacktrace}}
+        assert message =~ "collection 'docs'"
+        assert message =~ "collection 'chunks_of_books'"
+      end)
+
+      assert requests() == [{:get, "/_cat/indices"}] ++ @both_checked
     end
 
     test "a collection another application has just created is checked the same way" do
@@ -333,6 +380,9 @@ defmodule Cake.Search.CollectionSetupTest do
 
         :get, @docs_mapping_path, _nth ->
           mapping("docs", "float")
+
+        :put, @chunks_path, _nth ->
+          created("chunks_of_books")
       end)
 
       capture_log(fn ->
@@ -345,7 +395,8 @@ defmodule Cake.Search.CollectionSetupTest do
       assert requests() == [
                {:get, "/_cat/indices"},
                {:put, @docs_path},
-               {:get, @docs_mapping_path}
+               {:get, @docs_mapping_path},
+               {:put, @chunks_path}
              ]
     end
 
@@ -414,6 +465,53 @@ defmodule Cake.Search.CollectionSetupTest do
 
       # retries_logged/2 matches within a single line.
       assert retries_logged(log, "HTTP status 503 \\(upstream connect error\\)") == [{1, 1}]
+    end
+
+    test "carries no control character or Unicode line separator from the response body" do
+      body = "a\e[2J\e[31mRED b\u2028c\u0085d\0e\bf"
+
+      script_cluster(fn
+        :get, "/_cat/indices", 0 -> unavailable_with_body(body)
+        :get, "/_cat/indices", _nth -> listing(["docs", "chunks_of_books"])
+        :get, @docs_mapping_path, _nth -> mapping("docs")
+        :get, @chunks_mapping_path, _nth -> mapping("chunks_of_books")
+      end)
+
+      log =
+        capture_log(fn ->
+          task = boot(@retry)
+          assert_receive {:EXIT, ^task, :normal}
+        end)
+
+      assert [warning] =
+               log |> String.split("\n") |> Enum.filter(&(&1 =~ "HTTP status 503"))
+
+      # Only the line's own text is examined: the console formatter may
+      # colour the line around it.
+      [_prefix, text] = String.split(warning, "HTTP status 503", parts: 2)
+      [quoted, _rest] = String.split(text, " while listing collections", parts: 2)
+
+      refute quoted =~ ~r/[\p{Cc}\p{Zl}\p{Zp}]/u
+      assert quoted =~ "RED"
+    end
+
+    test "is still written when the HTTP client raises with a message that is not text" do
+      script_cluster(fn
+        :get, "/_cat/indices", 0 -> raise <<"bad ", 255, 254, " msg">>
+        :get, "/_cat/indices", _nth -> listing(["docs", "chunks_of_books"])
+        :get, @docs_mapping_path, _nth -> mapping("docs")
+        :get, @chunks_mapping_path, _nth -> mapping("chunks_of_books")
+      end)
+
+      log =
+        capture_log(fn ->
+          task = boot(@retry)
+          assert_receive {:EXIT, ^task, :normal}
+        end)
+
+      assert [{1, 1}] = retries_logged(log, "")
+      assert String.valid?(log)
+      refute log =~ "FORMATTER ERROR"
     end
 
     test "is still written when the response body is not text" do
