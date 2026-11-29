@@ -20,7 +20,8 @@ defmodule Cake.Search.HTTPClient do
 
   An exception the wrapped adapter raises is returned the same way, as
   `{:error, %Snap.HTTPClient.Error{reason: :adapter_raised}}` with the
-  exception in `origin`.
+  exception in `origin`, and an exit as `reason: :adapter_exited` with the
+  exit described by a `RuntimeError` in `origin`.
 
   Every `Cake.Search.Backend.OpenSearch` call goes through it, so a search
   or an index request against an unavailable cluster returns that
@@ -99,6 +100,13 @@ defmodule Cake.Search.HTTPClient do
     # accepts connections and then hangs looks like. The request failed
     # either way, so it is reported the way every other failure is.
     exception -> {:error, Error.new(:adapter_raised, exception)}
+  catch
+    # Finch also exits in the caller, when its pool goes away during a
+    # checkout. The exit is kept as an exception so that the error has a
+    # message like any other.
+    :exit, reason ->
+      message = "the HTTP client exited: " <> Exception.format_exit(reason)
+      {:error, Error.new(:adapter_exited, %RuntimeError{message: message})}
   end
 
   defp wrapped(config) do

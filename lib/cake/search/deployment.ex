@@ -45,7 +45,8 @@ defmodule Cake.Search.Deployment do
       or 429 from the node or from a proxy in front of it, which
       `Cake.Search.HTTPClient` reports in the same class): the pass stops and
       returns `{:error, {step, error}}`, `step` naming what it was doing
-      (`"listing collections"`, `"creating collection 'docs'"`). Running
+      (`"listing collections"`, `"creating collection 'docs'"`,
+      `"checking collection 'docs'"`). Running
       the pass again later is safe: it lists again and creates only what is
       still missing.
     * the cluster **refuses** the request (any other response, such as a

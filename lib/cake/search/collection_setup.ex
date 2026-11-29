@@ -15,7 +15,9 @@ defmodule Cake.Search.CollectionSetup do
   Meanwhile the application serves, and a search returns the backend's
   `{:error, _}` tuple.
 
-  A pass the cluster refuses (a rejected mapping, say) raises. The child is
+  A pass the cluster refuses (a rejected mapping, say) raises, and so does
+  one that finds an existing collection with a mapping Cake did not build
+  (`Cake.Search.Deployment.create_missing_collections/1`). The child is
   `:temporary`, so that is reported once, as a crashed task, and the
   application stays up without the collection: a restart would be refused
   the same way, and five of those would take the whole tree down.
@@ -76,7 +78,8 @@ defmodule Cake.Search.CollectionSetup do
   @doc """
   The task's body: passes over `:collections` until one completes, waiting
   between failed ones. Returns `:ok` once every collection exists; raises
-  when the cluster refuses a request.
+  when the cluster refuses a request or holds a collection with a mapping
+  Cake did not build.
   """
   @spec run([option()]) :: :ok
   def run(opts) when is_list(opts) do
@@ -110,19 +113,35 @@ defmodule Cake.Search.CollectionSetup do
 
   defp reason(error), do: one_line(Exception.message(error))
 
+  @excerpt_bytes 800
+  @excerpt_characters 200
+
   # Text from outside (a response body, an exception's message) made safe
-  # for one log line: valid UTF-8, at most 200 characters, with every run of
-  # whitespace, control characters and Unicode line separators collapsed to
-  # a space. Anything else can split the line, write to the terminal of
-  # whoever is reading it, or cost the line altogether.
+  # for one log line: valid UTF-8, bounded in bytes and in characters, with
+  # every run of whitespace, control and format characters and Unicode line
+  # separators collapsed to a space. Anything else can split the line,
+  # reorder or overwrite what the terminal of whoever reads it shows, or
+  # cost the line altogether.
   defp one_line(text) do
     if String.valid?(text) do
       text
-      |> String.slice(0, 200)
-      |> String.replace(~r/[\p{Cc}\p{Zl}\p{Zp}\s]+/u, " ")
+      |> leading_bytes(@excerpt_bytes)
+      |> String.replace(~r/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/u, " ")
+      |> String.slice(0, @excerpt_characters)
       |> String.trim()
     else
       "#{byte_size(text)} bytes, not text"
+    end
+  end
+
+  # At most `count` leading bytes of valid UTF-8, cut back to the end of
+  # the last whole character.
+  defp leading_bytes(text, count) when byte_size(text) <= count, do: text
+
+  defp leading_bytes(text, count) do
+    case :unicode.characters_to_binary(binary_part(text, 0, count)) do
+      {:incomplete, whole, _partial_character} -> whole
+      whole when is_binary(whole) -> whole
     end
   end
 

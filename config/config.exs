@@ -43,7 +43,7 @@ config :cake, Cake.Search.Deployment,
   username: "admin",
   password: System.get_env("OPENSEARCH_INITIAL_ADMIN_PASSWORD")
 
-# Collections created at boot by Cake.Search.Deployment. Each entry is
+# Collections created at boot by Cake.Search.CollectionSetup. Each entry is
 # {name_module, mapping_schema}: the first supplies collection_name/0, the
 # second the index mapping. Configured here (rather than named in the search
 # layer) so search does not depend on the ingestion contexts.
