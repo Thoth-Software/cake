@@ -48,4 +48,48 @@ defmodule Mix.Tasks.Cake.TracePropertyTest do
       assert Trace.parse_fragments(text) == {:error, {:duplicate_ids, [id]}}
     end
   end
+
+  describe "check_quotes/2" do
+    @describetag :tmp_dir
+
+    defp source_lines do
+      list_of(string(:alphanumeric, min_length: 1, max_length: 40), min_length: 1, max_length: 20)
+    end
+
+    property "any run of words cut from a cited line passes, however its spaces are laid out",
+             %{tmp_dir: root} do
+      check all(
+              lines <- source_lines(),
+              index <- integer(0..(length(lines) - 1)),
+              words <-
+                list_of(string(:alphanumeric, min_length: 1, max_length: 8),
+                  min_length: 1,
+                  max_length: 6
+                ),
+              pad <- member_of([" ", "  ", "\t"])
+            ) do
+        line = Enum.join(words, pad)
+        source = lines |> List.replace_at(index, "before " <> line <> " after") |> Enum.join("\n")
+        File.write!(Path.join(root, "src.md"), source)
+
+        register =
+          "| SPEC-0001 | current | constraint |  | `src.md:#{index + 1}` | #{Enum.join(words, " ")} |\n"
+
+        assert Trace.check_quotes(register, root) == %{failures: [], unchecked: []}
+      end
+    end
+
+    property "a quote that is on no line of the source fails at whichever line it cites",
+             %{tmp_dir: root} do
+      check all(lines <- source_lines(), index <- integer(0..(length(lines) - 1))) do
+        File.write!(Path.join(root, "src.md"), Enum.join(lines, "\n"))
+
+        register =
+          "| SPEC-0001 | current | constraint |  | `src.md:#{index + 1}` | not-in-the-source |\n"
+
+        assert Trace.check_quotes(register, root).failures ==
+                 [{"SPEC-0001", {:quote_not_found, "src.md", index + 1, index + 1}}]
+      end
+    end
+  end
 end

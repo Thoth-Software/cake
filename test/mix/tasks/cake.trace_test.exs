@@ -163,4 +163,105 @@ defmodule Mix.Tasks.Cake.TraceTest do
       assert output =~ "Modules: 1 traced, 0 exempt, 0 failing"
     end
   end
+
+  describe "check_quotes/2" do
+    @describetag :tmp_dir
+
+    defp write!(root, path, text) do
+      full = Path.join(root, path)
+      File.mkdir_p!(Path.dirname(full))
+      File.write!(full, text)
+    end
+
+    test "passes a quote on its cited line, and one spread across its cited range", %{
+      tmp_dir: root
+    } do
+      write!(root, "docs/a.md", "# A\n\nThe register is the\n  single source of truth.\n")
+
+      register = """
+      | SPEC-0001 | current | constraint |  | `docs/a.md:3` | The register is |
+      | SPEC-0002 | planned | constraint |  | `docs/a.md:3-4` | is the single source of truth. |
+      """
+
+      assert Trace.check_quotes(register, root) == %{failures: [], unchecked: []}
+    end
+
+    test "ignores differences in whitespace and reads an escaped pipe in a quote as a pipe",
+         %{tmp_dir: root} do
+      write!(root, "a.md", "| a | b |   c\td\n")
+
+      register = "| SPEC-0001 | current | constraint |  | `a.md:1` | a \\| b \\| c d | note |\n"
+
+      assert Trace.check_quotes(register, root) == %{failures: [], unchecked: []}
+    end
+
+    test "fails a quote that is no longer on its cited line", %{tmp_dir: root} do
+      write!(root, "a.md", "first line\nsecond line\n")
+      register = "| SPEC-0001 | current | constraint |  | `a.md:1` | second line |\n"
+
+      assert Trace.check_quotes(register, root).failures ==
+               [{"SPEC-0001", {:quote_not_found, "a.md", 1, 1}}]
+    end
+
+    test "fails a source that does not exist, and a line past the end of its file", %{
+      tmp_dir: root
+    } do
+      write!(root, "a.md", "one line\n")
+
+      register = """
+      | SPEC-0001 | current | constraint |  | `gone.md:1` | anything |
+      | SPEC-0002 | current | constraint |  | `a.md:2-3` | anything |
+      """
+
+      assert Trace.check_quotes(register, root).failures == [
+               {"SPEC-0001", {:no_source, "gone.md"}},
+               {"SPEC-0002", {:no_line, "a.md", 3}}
+             ]
+    end
+
+    test "fails a row with no `path:line` source", %{tmp_dir: root} do
+      register = "| SPEC-0001 | current | constraint |  | somewhere | a quote |\n"
+
+      assert Trace.check_quotes(register, root).failures == [{"SPEC-0001", :no_anchor}]
+    end
+
+    test "skips retired and rejected fragments, whose sources no longer say it", %{tmp_dir: root} do
+      register = """
+      | SPEC-0001 | retired | constraint |  | `gone.md:1` | anything |
+      | SPEC-0002 | rejected | constraint |  | `gone.md:2` | anything |
+      """
+
+      assert Trace.check_quotes(register, root) == %{failures: [], unchecked: []}
+    end
+
+    test "does not check a PDF source, and lists it as unchecked", %{tmp_dir: root} do
+      register = "| SPEC-0001 | current | constraint |  | `overview.pdf:12` | anything |\n"
+
+      assert Trace.check_quotes(register, root) == %{failures: [], unchecked: ["SPEC-0001"]}
+    end
+  end
+
+  describe "render_quotes/1" do
+    test "prints one row per failing fragment and the counts" do
+      output =
+        Trace.render_quotes(%{
+          failures: [
+            {"SPEC-0001", {:quote_not_found, "a.md", 3, 4}},
+            {"SPEC-0002", {:no_source, "gone.md"}}
+          ],
+          unchecked: ["SPEC-0003"]
+        })
+
+      assert output =~ "| SPEC-0001 | `a.md:3-4` | quote not found |"
+      assert output =~ "| SPEC-0002 | `gone.md` | no such file |"
+      assert output =~ "Quotes: 2 not found at their source, 1 not checked (PDF source)"
+    end
+
+    test "prints only the counts when every quote is found" do
+      output = Trace.render_quotes(%{failures: [], unchecked: []})
+
+      refute output =~ "| Fragment |"
+      assert output =~ "Quotes: 0 not found at their source, 0 not checked (PDF source)"
+    end
+  end
 end
