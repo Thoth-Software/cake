@@ -17,23 +17,6 @@ defmodule Cake.Documents.ParsedDocuments do
   end
 
   @doc """
-  Gets a single parsed document.
-  Raises `Ecto.NoResultsError` if the document does not exist.
-  """
-  @spec get_parsed_document!(binary()) :: ParsedDocument.t()
-  def get_parsed_document!(id), do: Repo.get!(ParsedDocument, id)
-
-  @doc """
-  Creates a parsed document.
-  """
-  @spec create_parsed_document(map()) :: {:ok, ParsedDocument.t()} | {:error, Ecto.Changeset.t()}
-  def create_parsed_document(attrs \\ %{}) do
-    %ParsedDocument{}
-    |> ParsedDocument.changeset(attrs)
-    |> Repo.insert()
-  end
-
-  @doc """
   Updates a parsed document.
   """
   @spec update_parsed_document(ParsedDocument.t(), map()) ::
@@ -42,23 +25,6 @@ defmodule Cake.Documents.ParsedDocuments do
     parsed_document
     |> ParsedDocument.changeset(attrs)
     |> Repo.update()
-  end
-
-  @doc """
-  Deletes a parsed document.
-  """
-  @spec delete_parsed_document(ParsedDocument.t()) ::
-          {:ok, ParsedDocument.t()} | {:error, Ecto.Changeset.t()}
-  def delete_parsed_document(%ParsedDocument{} = parsed_document) do
-    Repo.delete(parsed_document)
-  end
-
-  @doc """
-  Returns an `%Ecto.Changeset{}` for tracking parsed document changes.
-  """
-  @spec change_parsed_document(ParsedDocument.t(), map()) :: Ecto.Changeset.t()
-  def change_parsed_document(%ParsedDocument{} = parsed_document, attrs \\ %{}) do
-    ParsedDocument.changeset(parsed_document, attrs)
   end
 
   @doc """
