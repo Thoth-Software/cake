@@ -10,7 +10,7 @@ Rules:
 - **Flags:** `X` contradicts another source, `V` too vague to trace to, `S` describes history.
 - The security overview's line numbers are those of `pdftotext cake_security_overview.pdf -`.
 
-3172 IDs: 2983 current, 121 retired, 67 planned, 1 rejected. Next free ID: SPEC-3173.
+3177 IDs: 2988 current, 121 retired, 67 planned, 1 rejected. Next free ID: SPEC-3178.
 
 ## Prose
 
@@ -3198,3 +3198,8 @@ Rules:
 | SPEC-3170 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:313` | leaves passing, retired, rejected and PDF fragments, and every other line, as they are | test name; added 2026-12-08 |
 | SPEC-3171 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:333` | prints each move and each fragment it could not move | test name; added 2026-12-08 |
 | SPEC-3172 | current | behaviour |  | `test/mix/tasks/cake.trace_property_test.exs:99` | a register whose quotes each sit on one line of the source passes check_quotes once reanchored, however wrong its line numbers were | property name; added 2026-12-08 |
+| SPEC-3173 | current | behaviour |  | `test/mix/tasks/cake.trace_run_test.exs:45` | returns :ok and prints the counts when every module and quote passes | test name; added 2026-12-08 |
+| SPEC-3174 | current | behaviour |  | `test/mix/tasks/cake.trace_run_test.exs:50` | raises Mix.Error, after printing the failures, when a module fails | test name; added 2026-12-08 |
+| SPEC-3175 | current | behaviour |  | `test/mix/tasks/cake.trace_run_test.exs:55` | raises Mix.Error when a quote is no longer on its cited line | test name; added 2026-12-08 |
+| SPEC-3176 | current | behaviour |  | `test/mix/tasks/cake.trace_run_test.exs:60` | with reanchor: true, rewrites the register before checking it | test name; added 2026-12-08 |
+| SPEC-3177 | current | behaviour |  | `test/mix/tasks/cake.trace_run_test.exs:68` | raises Mix.Error for a register that repeats an ID | test name; added 2026-12-08 |

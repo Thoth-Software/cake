@@ -133,16 +133,36 @@ defmodule Mix.Tasks.Cake.Trace do
   def run(args) do
     {opts, _rest} = OptionParser.parse!(args, strict: [reanchor: :boolean])
     Mix.Task.run("compile")
-    if opts[:reanchor], do: reanchor_register!()
+    run_check!(@register, File.cwd!(), lib_modules(), opts)
+  end
+
+  @doc """
+  The body of `mix cake.trace`: checks `modules` against the register at
+  `register_path`, and the register's quotes against the sources under
+  `root`, prints the report, and returns `:ok`, or raises `Mix.Error` when
+  anything fails or the register is invalid.
+
+  With `reanchor: true` in `opts`, it first rewrites the register with
+  `reanchor/2` and prints what moved.
+  """
+  @doc trace: ["SPEC-3173", "SPEC-3174", "SPEC-3176"]
+  @spec run_check!(Path.t(), Path.t(), [module()], keyword()) :: :ok
+  def run_check!(register_path, root, modules, opts)
+      when is_binary(register_path) and is_binary(root) and is_list(modules) and is_list(opts) do
+    if Keyword.get(opts, :reanchor, false), do: reanchor_register!(register_path, root)
+    text = File.read!(register_path)
 
     fragments =
-      case parse_fragments(File.read!(@register)) do
-        {:ok, fragments} -> fragments
-        {:error, reason} -> Mix.raise("#{@register} is not a valid register: #{inspect(reason)}")
+      case parse_fragments(text) do
+        {:ok, fragments} ->
+          fragments
+
+        {:error, reason} ->
+          Mix.raise("#{register_path} is not a valid register: #{inspect(reason)}")
       end
 
-    results = check(lib_modules(), fragments)
-    quotes = check_quotes(File.read!(@register), File.cwd!())
+    results = check(modules, fragments)
+    quotes = check_quotes(text, root)
     Mix.shell().info(render(results) <> "\n\n" <> render_quotes(quotes))
 
     case {summarize(results), quotes} do
@@ -151,9 +171,9 @@ defmodule Mix.Tasks.Cake.Trace do
     end
   end
 
-  defp reanchor_register! do
-    {text, report} = reanchor(File.read!(@register), File.cwd!())
-    File.write!(@register, text)
+  defp reanchor_register!(register_path, root) do
+    {text, report} = reanchor(File.read!(register_path), root)
+    File.write!(register_path, text)
     Mix.shell().info(render_reanchor(report) <> "\n")
   end
 
