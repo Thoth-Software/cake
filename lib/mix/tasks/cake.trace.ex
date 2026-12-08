@@ -7,6 +7,12 @@ defmodule Mix.Tasks.Cake.Trace do
   names is a current or planned fragment in `docs/spec/fragments.md`:
 
       mix cake.trace
+      mix cake.trace --reanchor
+
+  With `--reanchor`, it first moves the `path:line` of each fragment whose
+  quote has moved to exactly one other place in the same file
+  (`reanchor/2`), writes the register, and prints the moves and the
+  fragments it could not place; then it checks as usual.
 
   An item names its fragments in its doc metadata, which `Code.fetch_docs/1`
   returns from the compiled module:
@@ -104,6 +110,18 @@ defmodule Mix.Tasks.Cake.Trace do
           | {:no_line, Path.t(), pos_integer()}
           | {:quote_not_found, Path.t(), pos_integer(), pos_integer()}
 
+  @typedoc """
+  Why `reanchor/2` left a fragment as it was: any quote problem, or a quote
+  that more than one run of lines holds (the first line of each).
+  """
+  @type reanchor_problem :: quote_problem() | {:ambiguous, Path.t(), [pos_integer(), ...]}
+
+  @typedoc "What `reanchor/2` did: each move as ID, old and new `path:line`, and the fragments it left."
+  @type reanchor_report :: %{
+          moved: [{String.t(), String.t(), String.t()}],
+          unresolved: [{String.t(), reanchor_problem()}]
+        }
+
   @typedoc "The quote check's result: the failing fragments, and the IDs it could not check (PDF sources)."
   @type quote_report :: %{
           failures: [{String.t(), quote_problem()}],
@@ -112,8 +130,10 @@ defmodule Mix.Tasks.Cake.Trace do
 
   @impl Mix.Task
   @spec run([binary()]) :: :ok
-  def run(_args) do
+  def run(args) do
+    {opts, _rest} = OptionParser.parse!(args, strict: [reanchor: :boolean])
     Mix.Task.run("compile")
+    if opts[:reanchor], do: reanchor_register!()
 
     fragments =
       case parse_fragments(File.read!(@register)) do
@@ -129,6 +149,12 @@ defmodule Mix.Tasks.Cake.Trace do
       {%{modules: %{failing: 0}, functions: %{failing: 0}}, %{failures: []}} -> :ok
       _ -> Mix.raise("mix cake.trace failed: see the tables above")
     end
+  end
+
+  defp reanchor_register! do
+    {text, report} = reanchor(File.read!(@register), File.cwd!())
+    File.write!(@register, text)
+    Mix.shell().info(render_reanchor(report) <> "\n")
   end
 
   @doc """
@@ -257,6 +283,140 @@ defmodule Mix.Tasks.Cake.Trace do
     end
   end
 
+  @doc """
+  Moves the `` `path:line` `` of each current or planned fragment in the
+  register `text` whose quote is no longer on its cited lines, when exactly
+  one run of the same number of lines in the same file, read from under
+  `root`, holds the quote. Only the source cell of the row changes.
+
+  Returns the new register text and a report of the moves and of the
+  fragments left as they were: a quote on several runs of lines
+  (`{:ambiguous, path, first_lines}`), on none, or in a file that does not
+  exist. Those need a person: pick the line, or retire the fragment.
+  """
+  @doc trace: ["SPEC-3165", "SPEC-3166", "SPEC-3167"]
+  @spec reanchor(String.t(), Path.t()) :: {String.t(), reanchor_report()}
+  def reanchor(text, root) when is_binary(text) and is_binary(root) do
+    {lines, {moved, unresolved, _cache}} =
+      text
+      |> String.split("\n")
+      |> Enum.map_reduce({[], [], %{}}, &reanchor_line(&1, &2, root))
+
+    {Enum.join(lines, "\n"), %{moved: Enum.reverse(moved), unresolved: Enum.reverse(unresolved)}}
+  end
+
+  @doc """
+  Renders a reanchor report for the terminal: the moves, then the fragments
+  left for a person with what to do about each, then the counts.
+  """
+  @doc trace: ["SPEC-3171"]
+  @spec render_reanchor(reanchor_report()) :: String.t()
+  def render_reanchor(%{moved: moved, unresolved: unresolved})
+      when is_list(moved) and is_list(unresolved) do
+    moves =
+      for {id, from, to} <- moved, do: "| #{id} | `#{from}` → `#{to}` |"
+
+    left =
+      for {id, problem} <- unresolved do
+        "| #{id} | `#{reanchor_location(problem)}` | #{describe_reanchor_problem(problem)} |"
+      end
+
+    [
+      table(["| Fragment | Moved |", "|---|---|"], moves),
+      table(["| Fragment | Source | Problem |", "|---|---|---|"], left),
+      "Reanchored: #{length(moved)} moved, #{length(unresolved)} left for you"
+    ]
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.join("\n\n")
+  end
+
+  defp table(_header, []), do: ""
+  defp table(header, rows), do: Enum.join(header ++ rows, "\n")
+
+  defp reanchor_line(line, acc, root) do
+    if active_row?(line), do: reanchor_row(line, acc, root), else: {line, acc}
+  end
+
+  defp reanchor_row(line, {moved, unresolved, cache}, root) do
+    {id, new_line, result, cache} = place(line, root, cache)
+    {new_line, record(result, id, {moved, unresolved, cache})}
+  end
+
+  # Where a row's anchor should point: kept, moved, or left for a person.
+  defp place(line, root, cache) do
+    {id, outcome, checked} = check_row(line, root, cache)
+
+    case outcome do
+      {:fail, problem} when elem(problem, 0) in [:quote_not_found, :no_line] ->
+        relocate(id, line, problem, root, checked)
+
+      {:fail, problem} ->
+        {id, line, {:left, problem}, checked}
+
+      _ok_or_unchecked ->
+        {id, line, :kept, checked}
+    end
+  end
+
+  defp record(:kept, _id, acc), do: acc
+
+  defp record({:moved, from, to}, id, {moved, left, cache}),
+    do: {[{id, from, to} | moved], left, cache}
+
+  defp record({:left, problem}, id, {moved, left, cache}),
+    do: {moved, [{id, problem} | left], cache}
+
+  defp relocate(id, line, problem, root, cache) do
+    {_id, anchor} = parse_row(line)
+    {source, cache} = read_source(Path.join(root, anchor.path), cache)
+
+    case quote_starts(source, anchor) do
+      [start] ->
+        {from, to} = moved_locations(anchor, start)
+        new_line = String.replace(line, "`#{from}`", "`#{to}`", global: false)
+        {id, new_line, {:moved, from, to}, cache}
+
+      [] ->
+        {id, line, {:left, problem}, cache}
+
+      starts ->
+        {id, line, {:left, {:ambiguous, anchor.path, starts}}, cache}
+    end
+  end
+
+  # The first line of each run of lines, as long as the cited one, that holds the quote.
+  defp quote_starts(source, %{first: first, last: last, quote: quote}) do
+    span = last - first
+
+    for start <- 1..(tuple_size(source) - span)//1,
+        holds_quote?(source, start, start + span, quote),
+        do: start
+  end
+
+  defp moved_locations(%{path: path, first: first, last: last}, start),
+    do: {location(path, first, last), location(path, start, start + last - first)}
+
+  defp location(path, line, line), do: "#{path}:#{line}"
+  defp location(path, first, last), do: "#{path}:#{first}-#{last}"
+
+  defp reanchor_location({:ambiguous, path, _starts}), do: path
+  defp reanchor_location(problem), do: quote_location(problem)
+
+  defp describe_reanchor_problem({:ambiguous, _path, starts}),
+    do: "quote on lines #{Enum.join(starts, ", ")}: pick one by hand"
+
+  defp describe_reanchor_problem({:quote_not_found, _, _, _}),
+    do: "quote not found: retire the fragment or fix its quote"
+
+  defp describe_reanchor_problem({:no_line, _, line}),
+    do:
+      "the file has no line #{line}, and no other line holds the quote: retire the fragment or fix its quote"
+
+  defp describe_reanchor_problem({:no_source, _}),
+    do: "no such file: fix the path or retire the fragment"
+
+  defp describe_reanchor_problem(:no_anchor), do: "no `path:line` source: add one"
+
   defp collect_row(line, {failures, unchecked, cache}, root) do
     {id, outcome, cache} = check_row(line, root, cache)
 
@@ -275,23 +435,32 @@ defmodule Mix.Tasks.Cake.Trace do
   end
 
   defp check_row(line, root, cache) do
-    [_, id, _status, _kind, _flags, source, quote | _] = Regex.split(~r/(?<!\\)\|/, line)
+    case parse_row(line) do
+      {id, nil} ->
+        {id, {:fail, :no_anchor}, cache}
 
-    case Regex.run(@anchor, String.trim(source), capture: :all_but_first) do
-      nil -> {String.trim(id), {:fail, :no_anchor}, cache}
-      anchor -> check_anchor(String.trim(id), anchor, unescape(quote), root, cache)
+      {id, anchor} ->
+        if String.ends_with?(anchor.path, ".pdf") do
+          {id, :unchecked, cache}
+        else
+          {source, cache} = read_source(Path.join(root, anchor.path), cache)
+          {id, quote_outcome(source, anchor), cache}
+        end
     end
   end
 
-  defp check_anchor(id, [path | lines], quote, root, cache) do
-    first = String.to_integer(hd(lines))
-    last = lines |> Enum.at(1, "") |> then(&if(&1 == "", do: first, else: String.to_integer(&1)))
+  # The row's ID and its anchor: the cited path and lines, and the quote.
+  defp parse_row(line) do
+    [_, id, _status, _kind, _flags, source, quote | _] = Regex.split(~r/(?<!\\)\|/, line)
 
-    if String.ends_with?(path, ".pdf") do
-      {id, :unchecked, cache}
-    else
-      {source, cache} = read_source(Path.join(root, path), cache)
-      {id, quote_outcome(source, path, first, last, quote), cache}
+    case Regex.run(@anchor, String.trim(source), capture: :all_but_first) do
+      nil ->
+        {String.trim(id), nil}
+
+      [path, first | last] ->
+        first = String.to_integer(first)
+        last = if last in [[], [""]], do: first, else: String.to_integer(hd(last))
+        {String.trim(id), %{path: path, first: first, last: last, quote: unescape(quote)}}
     end
   end
 
@@ -311,17 +480,20 @@ defmodule Mix.Tasks.Cake.Trace do
     end
   end
 
-  defp quote_outcome(nil, path, _first, _last, _quote), do: {:fail, {:no_source, path}}
+  defp quote_outcome(nil, %{path: path}), do: {:fail, {:no_source, path}}
 
-  defp quote_outcome(lines, path, _first, last, _quote) when last > tuple_size(lines),
+  defp quote_outcome(lines, %{path: path, last: last}) when last > tuple_size(lines),
     do: {:fail, {:no_line, path, last}}
 
-  defp quote_outcome(lines, path, first, last, quote) do
-    cited = Enum.map_join(first..last//1, " ", &elem(lines, &1 - 1))
-
-    if String.contains?(squeeze(cited), squeeze(quote)),
+  defp quote_outcome(lines, %{path: path, first: first, last: last, quote: quote}) do
+    if holds_quote?(lines, first, last, quote),
       do: :ok,
       else: {:fail, {:quote_not_found, path, first, last}}
+  end
+
+  defp holds_quote?(lines, first, last, quote) do
+    cited = Enum.map_join(first..last//1, " ", &elem(lines, &1 - 1))
+    String.contains?(squeeze(cited), squeeze(quote))
   end
 
   defp unescape(cell), do: cell |> String.trim() |> String.replace("\\|", "|")
@@ -331,8 +503,7 @@ defmodule Mix.Tasks.Cake.Trace do
   defp quote_location(:no_anchor), do: "-"
   defp quote_location({:no_source, path}), do: path
   defp quote_location({:no_line, path, line}), do: "#{path}:#{line}"
-  defp quote_location({:quote_not_found, path, line, line}), do: "#{path}:#{line}"
-  defp quote_location({:quote_not_found, path, first, last}), do: "#{path}:#{first}-#{last}"
+  defp quote_location({:quote_not_found, path, first, last}), do: location(path, first, last)
 
   defp describe_quote_problem(:no_anchor), do: "no `path:line` source"
   defp describe_quote_problem({:no_source, _}), do: "no such file"
