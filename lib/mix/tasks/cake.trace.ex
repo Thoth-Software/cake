@@ -14,7 +14,9 @@ defmodule Mix.Tasks.Cake.Trace do
       @moduledoc trace: ["SPEC-0033", "SPEC-0034"]
       @doc trace: ["SPEC-0362"]
 
-  Both work beside `@doc false` and `@moduledoc false`. The task compiles,
+  Both work beside `@doc false` and `@moduledoc false`. The register's side
+  is checked too: each current or planned fragment's quote must still be on
+  the lines its `path:line` cites (`check_quotes/2`). The task compiles,
   loads every `:cake` module whose source is under `lib/`, prints a table of
   failures and the counts, and exits non-zero (a `Mix.Error`) on any failure.
 
@@ -46,6 +48,7 @@ defmodule Mix.Tasks.Cake.Trace do
   @register "docs/spec/fragments.md"
   @row ~r/^\| (SPEC-\d{4}) \| (\w+) \|/m
   @id ~r/\ASPEC-\d{4}\z/
+  @anchor ~r/\A`([^`]+):(\d+)(?:-(\d+))?`\z/
   @statuses %{
     "current" => :current,
     "planned" => :planned,
@@ -90,6 +93,23 @@ defmodule Mix.Tasks.Cake.Trace do
   @typedoc "The counts for modules and for functions."
   @type summary :: %{modules: tally(), functions: tally()}
 
+  @typedoc """
+  Why a fragment's quote was not found at its source: the row has no
+  `` `path:line` `` source, the file does not exist, the file has no such
+  line, or the cited lines do not contain the quote.
+  """
+  @type quote_problem ::
+          :no_anchor
+          | {:no_source, Path.t()}
+          | {:no_line, Path.t(), pos_integer()}
+          | {:quote_not_found, Path.t(), pos_integer(), pos_integer()}
+
+  @typedoc "The quote check's result: the failing fragments, and the IDs it could not check (PDF sources)."
+  @type quote_report :: %{
+          failures: [{String.t(), quote_problem()}],
+          unchecked: [String.t()]
+        }
+
   @impl Mix.Task
   @spec run([binary()]) :: :ok
   def run(_args) do
@@ -102,11 +122,12 @@ defmodule Mix.Tasks.Cake.Trace do
       end
 
     results = check(lib_modules(), fragments)
-    Mix.shell().info(render(results))
+    quotes = check_quotes(File.read!(@register), File.cwd!())
+    Mix.shell().info(render(results) <> "\n\n" <> render_quotes(quotes))
 
-    case summarize(results) do
-      %{modules: %{failing: 0}, functions: %{failing: 0}} -> :ok
-      _ -> Mix.raise("mix cake.trace failed: see the table above")
+    case {summarize(results), quotes} do
+      {%{modules: %{failing: 0}, functions: %{failing: 0}}, %{failures: []}} -> :ok
+      _ -> Mix.raise("mix cake.trace failed: see the tables above")
     end
   end
 
@@ -184,6 +205,139 @@ defmodule Mix.Tasks.Cake.Trace do
       rows -> Enum.join(["| Item | Problem |", "|---|---|" | rows], "\n") <> "\n\n" <> counts
     end
   end
+
+  @doc """
+  Checks that each current or planned fragment in the register `text` quotes
+  its source: the lines its `` `path:line` `` (or `` `path:first-last` ``)
+  cites, read from under `root` and joined with spaces, contain the quote,
+  with every run of whitespace on either side read as one space and `\\|`
+  in the quote read as `|`.
+
+  Retired and rejected fragments are skipped, because their sources no
+  longer say what they quote. A fragment whose source is a PDF is listed as
+  unchecked: its line numbers are those of `pdftotext`, which the check does
+  not run.
+  """
+  @doc trace: ["SPEC-3151", "SPEC-3152", "SPEC-3154"]
+  @spec check_quotes(String.t(), Path.t()) :: quote_report()
+  def check_quotes(text, root) when is_binary(text) and is_binary(root) do
+    {failures, unchecked, _cache} =
+      text
+      |> String.split("\n")
+      |> Enum.filter(&active_row?/1)
+      |> Enum.reduce({[], [], %{}}, &collect_row(&1, &2, root))
+
+    %{failures: Enum.reverse(failures), unchecked: Enum.reverse(unchecked)}
+  end
+
+  @doc """
+  Renders a quote report for the terminal: a Markdown table with one row per
+  failing fragment (omitted when none fails), then the counts.
+  """
+  @doc trace: ["SPEC-3161", "SPEC-3162"]
+  @spec render_quotes(quote_report()) :: String.t()
+  def render_quotes(%{failures: failures, unchecked: unchecked})
+      when is_list(failures) and is_list(unchecked) do
+    counts =
+      "Quotes: #{length(failures)} not found at their source, " <>
+        "#{length(unchecked)} not checked (PDF source)"
+
+    case failures do
+      [] ->
+        counts
+
+      failures ->
+        rows =
+          for {id, problem} <- failures do
+            "| #{id} | `#{quote_location(problem)}` | #{describe_quote_problem(problem)} |"
+          end
+
+        Enum.join(["| Fragment | Source | Problem |", "|---|---|---|" | rows], "\n") <>
+          "\n\n" <> counts
+    end
+  end
+
+  defp collect_row(line, {failures, unchecked, cache}, root) do
+    {id, outcome, cache} = check_row(line, root, cache)
+
+    case outcome do
+      :ok -> {failures, unchecked, cache}
+      :unchecked -> {failures, [id | unchecked], cache}
+      {:fail, problem} -> {[{id, problem} | failures], unchecked, cache}
+    end
+  end
+
+  defp active_row?(line) do
+    case Regex.run(@row, line, capture: :all_but_first) do
+      [_id, status] -> status in ["current", "planned"]
+      nil -> false
+    end
+  end
+
+  defp check_row(line, root, cache) do
+    [_, id, _status, _kind, _flags, source, quote | _] = Regex.split(~r/(?<!\\)\|/, line)
+
+    case Regex.run(@anchor, String.trim(source), capture: :all_but_first) do
+      nil -> {String.trim(id), {:fail, :no_anchor}, cache}
+      anchor -> check_anchor(String.trim(id), anchor, unescape(quote), root, cache)
+    end
+  end
+
+  defp check_anchor(id, [path | lines], quote, root, cache) do
+    first = String.to_integer(hd(lines))
+    last = lines |> Enum.at(1, "") |> then(&if(&1 == "", do: first, else: String.to_integer(&1)))
+
+    if String.ends_with?(path, ".pdf") do
+      {id, :unchecked, cache}
+    else
+      {source, cache} = read_source(Path.join(root, path), cache)
+      {id, quote_outcome(source, path, first, last, quote), cache}
+    end
+  end
+
+  defp read_source(full, cache) do
+    case Map.fetch(cache, full) do
+      {:ok, source} ->
+        {source, cache}
+
+      :error ->
+        source =
+          case File.read(full) do
+            {:ok, text} -> text |> String.split("\n") |> List.to_tuple()
+            {:error, _} -> nil
+          end
+
+        {source, Map.put(cache, full, source)}
+    end
+  end
+
+  defp quote_outcome(nil, path, _first, _last, _quote), do: {:fail, {:no_source, path}}
+
+  defp quote_outcome(lines, path, _first, last, _quote) when last > tuple_size(lines),
+    do: {:fail, {:no_line, path, last}}
+
+  defp quote_outcome(lines, path, first, last, quote) do
+    cited = Enum.map_join(first..last//1, " ", &elem(lines, &1 - 1))
+
+    if String.contains?(squeeze(cited), squeeze(quote)),
+      do: :ok,
+      else: {:fail, {:quote_not_found, path, first, last}}
+  end
+
+  defp unescape(cell), do: cell |> String.trim() |> String.replace("\\|", "|")
+
+  defp squeeze(text), do: text |> String.split() |> Enum.join(" ")
+
+  defp quote_location(:no_anchor), do: "-"
+  defp quote_location({:no_source, path}), do: path
+  defp quote_location({:no_line, path, line}), do: "#{path}:#{line}"
+  defp quote_location({:quote_not_found, path, line, line}), do: "#{path}:#{line}"
+  defp quote_location({:quote_not_found, path, first, last}), do: "#{path}:#{first}-#{last}"
+
+  defp describe_quote_problem(:no_anchor), do: "no `path:line` source"
+  defp describe_quote_problem({:no_source, _}), do: "no such file"
+  defp describe_quote_problem({:no_line, _, line}), do: "the file has no line #{line}"
+  defp describe_quote_problem({:quote_not_found, _, _, _}), do: "quote not found"
 
   defp unique_ids(rows) do
     case rows |> Enum.frequencies_by(&hd/1) |> Enum.filter(fn {_, n} -> n > 1 end) do
