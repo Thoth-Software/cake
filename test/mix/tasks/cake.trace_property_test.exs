@@ -92,4 +92,35 @@ defmodule Mix.Tasks.Cake.TracePropertyTest do
       end
     end
   end
+
+  describe "reanchor/2" do
+    @describetag :tmp_dir
+
+    property "a register whose quotes each sit on one line of the source passes check_quotes once reanchored, however wrong its line numbers were",
+             %{tmp_dir: root} do
+      check all(
+              words <-
+                list_of(string(:alphanumeric, max_length: 30), min_length: 1, max_length: 20),
+              cited <- list_of(integer(1..30), length: length(words))
+            ) do
+        # The @n@ marker keeps one line's quote from turning up inside another's.
+        lines = words |> Enum.with_index(1) |> Enum.map(fn {w, n} -> "@#{n}@ #{w}" end)
+        File.write!(Path.join(root, "src.md"), Enum.join(lines, "\n"))
+
+        register =
+          lines
+          |> Enum.zip(cited)
+          |> Enum.with_index(1)
+          |> Enum.map_join("\n", fn {{line, at}, n} ->
+            "| SPEC-#{String.pad_leading(Integer.to_string(n), 4, "0")} | current | constraint |  | `src.md:#{at}` | #{line} |"
+          end)
+
+        {moved, report} = Trace.reanchor(register, root)
+
+        assert report.unresolved == []
+        assert Trace.check_quotes(moved, root).failures == []
+        assert Trace.reanchor(moved, root) == {moved, %{moved: [], unresolved: []}}
+      end
+    end
+  end
 end
