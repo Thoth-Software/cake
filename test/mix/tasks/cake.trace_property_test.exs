@@ -20,7 +20,7 @@ defmodule Mix.Tasks.Cake.TracePropertyTest do
 
   defp render(fragments) do
     rows =
-      for {id, status} <- Enum.shuffle(fragments) do
+      for {id, status} <- fragments do
         "| #{id} | #{status} | `docs/x.md:1` | a quote with | pipes \\| in it |"
       end
 
@@ -37,8 +37,12 @@ defmodule Mix.Tasks.Cake.TracePropertyTest do
   end
 
   property "a register that repeats any ID is refused, naming the repeated ID" do
-    check all(fragments <- register(), fragments != %{}, status <- member_of(@statuses)) do
-      {id, _} = Enum.random(fragments)
+    check all(
+            fragments <- register(),
+            fragments != %{},
+            id <- member_of(Map.keys(fragments)),
+            status <- member_of(@statuses)
+          ) do
       text = render(fragments) <> "\n| #{id} | #{status} | `docs/y.md:2` | again |"
 
       assert Trace.parse_fragments(text) == {:error, {:duplicate_ids, [id]}}

@@ -64,6 +64,7 @@ defmodule Cake.Accounts.User do
           updated_at: DateTime.t() | nil
         }
 
+  @doc trace_exempt: :needs_spec
   @spec doc_attrs() :: map()
   def doc_attrs do
     %{}

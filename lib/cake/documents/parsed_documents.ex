@@ -78,6 +78,7 @@ defmodule Cake.Documents.ParsedDocuments do
   Applies attrs to an existing `ParsedDocument` and updates it, raising on an
   invalid changeset. Query logging is off, as for `create_parsed_doc!/1`.
   """
+  @doc trace_exempt: :needs_spec
   @spec update_parsed_doc!(ParsedDocument.t(), map()) :: ParsedDocument.t()
   def update_parsed_doc!(%ParsedDocument{} = parsed_document, attrs) do
     parsed_document
@@ -99,6 +100,7 @@ defmodule Cake.Documents.ParsedDocuments do
   end
 
   @doc "All parsed documents for a `language` and `version`."
+  @doc trace_exempt: :needs_spec
   @spec by_language_and_version(String.t(), String.t()) :: [ParsedDocument.t()]
   def by_language_and_version(language, version) do
     ParsedDocument.base_query()
@@ -108,6 +110,7 @@ defmodule Cake.Documents.ParsedDocuments do
   end
 
   @doc "All parsed documents for a `source` (for example `\"hexdocs\"`) and `version`."
+  @doc trace_exempt: :needs_spec
   @spec by_source_and_version(String.t(), String.t()) :: [ParsedDocument.t()]
   def by_source_and_version(source, version) do
     ParsedDocument.base_query()

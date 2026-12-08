@@ -7,6 +7,7 @@ defmodule Mix.Tasks.Precommit do
       MIX_ENV=dev  mix compile --force --warnings-as-errors
       MIX_ENV=dev  mix format --check-formatted
       MIX_ENV=dev  mix credo --strict
+      MIX_ENV=dev  mix cake.trace
       MIX_ENV=test mix test --exclude integration
 
   Usage:
@@ -21,7 +22,7 @@ defmodule Mix.Tasks.Precommit do
 
   The first failing step stops the chain and the task exits non-zero.
   """
-  @moduledoc trace: ["SPEC-0080", "SPEC-0135"]
+  @moduledoc trace: ["SPEC-3121", "SPEC-3122"]
 
   use Boundary, top_level?: true, deps: []
   use Mix.Task
@@ -39,6 +40,7 @@ defmodule Mix.Tasks.Precommit do
     {:dev, ["compile", "--force", "--warnings-as-errors"]},
     {:dev, ["format", "--check-formatted"]},
     {:dev, ["credo", "--strict"]},
+    {:dev, ["cake.trace"]},
     {:test, ["test", "--exclude", "integration"]}
   ]
 
@@ -49,7 +51,7 @@ defmodule Mix.Tasks.Precommit do
   end
 
   @doc "The gate chain, in order."
-  @doc trace: ["SPEC-3111"]
+  @doc trace: ["SPEC-3123"]
   @spec steps() :: [step()]
   def steps, do: @steps
 

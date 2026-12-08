@@ -12,6 +12,7 @@ defmodule Cake.Documents.Hexdocs do
   @doc """
   Returns all hexdocs from the passed Elixir version.
   """
+  @doc trace_exempt: :needs_spec
   @spec hexdocs_by_version(String.t()) :: [Hexdoc.t()]
   def hexdocs_by_version(version) do
     Hexdoc.base_query()

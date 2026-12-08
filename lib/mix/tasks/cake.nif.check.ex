@@ -25,7 +25,7 @@ defmodule Mix.Tasks.Cake.Nif.Check do
   needs only the compiled code, and starting the application here would
   race a running Phoenix server for its port.
   """
-  @moduledoc trace: ["SPEC-0135"]
+  @moduledoc trace: ["SPEC-3122"]
 
   use Boundary, top_level?: true, deps: [Cake]
   use Mix.Task

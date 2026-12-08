@@ -156,6 +156,7 @@ defmodule Cake.Documents.ParsedDocument do
   end
 
   @doc false
+  @doc trace_exempt: :needs_spec
   @spec by_language(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_language(query, language) do
     from h in query,
