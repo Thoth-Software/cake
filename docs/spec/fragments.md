@@ -10,7 +10,7 @@ Rules:
 - **Flags:** `X` contradicts another source, `V` too vague to trace to, `S` describes history.
 - The security overview's line numbers are those of `pdftotext cake_security_overview.pdf -`.
 
-3120 IDs: 2934 current, 118 retired, 67 planned, 1 rejected. Next free ID: SPEC-3121.
+3150 IDs: 2961 current, 121 retired, 67 planned, 1 rejected. Next free ID: SPEC-3151.
 
 ## Prose
 
@@ -87,48 +87,48 @@ Rules:
 | SPEC-0069 | current | behaviour |  | `README.md:116` | `Prompt` formats retrieved chunks into a numbered context block. |  |
 | SPEC-0070 | current | behaviour |  | `README.md:116` | `Generation` sends the messages list to the LLM. |  |
 | SPEC-0071 | current | behaviour |  | `README.md:116` | `Responses` parses `[N]` citation markers and builds the structured response the frontend renders. |  |
-| SPEC-0072 | current | behaviour |  | `README.md:122` | The Phoenix favicon and logo were removed with the rest of the Phoenix branding and nothing replaces them yet |  |
-| SPEC-0073 | current | behaviour |  | `README.md:122` | the root layout declares an empty icon (`<link rel="icon" href="data:,">`), so a browser tab shows none. |  |
-| SPEC-0074 | planned | behaviour |  | `README.md:122` | **Needed before the demo:** an icon for Cake. |  |
-| SPEC-0075 | planned | behaviour |  | `README.md:124` | **Post-demo planned:** test coverage expansion, Word/Excel/CSV/JPG pipelines. |  |
-| SPEC-0076 | planned | behaviour |  | `README.md:126` | autorating (`Search` or dedicated module) |  |
-| SPEC-0077 | planned | behaviour |  | `README.md:126` | cross-encoder reranking (`Search`) |  |
-| SPEC-0078 | planned | behaviour |  | `README.md:126` | HyDE-style query expansion (`Prompt` and a retrieval module that does not exist yet) |  |
-| SPEC-0079 | planned | behaviour |  | `README.md:126` | multi-index search and result merging (that same module; `Cake.Books.Retrieval`, which exists, is the Books GDS's read path and is not it). |  |
-| SPEC-0080 | current | non-functional |  | `CLAUDE.md:58` | It runs compile `--force --warnings-as-errors`, `format --check-formatted` and `credo --strict` in the dev env (where the `boundary` compiler runs), then `test --exclude integration` in the test env, and stops at the first failure. |  |
-| SPEC-0081 | current | non-functional |  | `CLAUDE.md:58` | `mix quality.fast` (compile, credo, unused-deps check; no database) |  |
-| SPEC-0082 | current | non-functional |  | `CLAUDE.md:58` | `mix quality` (the same plus dialyzer) |  |
-| SPEC-0083 | current | non-functional | V | `CLAUDE.md:60` | If the session-start hook printed a line beginning `!!`, fix what it names before trusting a gate. |  |
-| SPEC-0084 | current | non-functional |  | `CLAUDE.md:62` | CI (`.github/workflows/quality.yml`) also runs gates `mix precommit` does not. |  |
-| SPEC-0085 | current | non-functional |  | `CLAUDE.md:66` | `mix docs --warnings-as-errors` (dev env) |  |
-| SPEC-0086 | current | non-functional |  | `CLAUDE.md:67` | `mix xref graph --label compile-connected --fail-above 3` |  |
-| SPEC-0087 | current | non-functional |  | `CLAUDE.md:68` | `mix dialyzer` (in `mix quality`) |  |
-| SPEC-0088 | current | non-functional |  | `CLAUDE.md:69` | `mix coveralls.json --exclude integration` \| code without tests: the minimum is in `coveralls.json` |  |
-| SPEC-0089 | current | non-functional |  | `CLAUDE.md:70` | the `laws` job \| a module a `.lawspec` file covers |  |
-| SPEC-0090 | current | non-functional |  | `CLAUDE.md:71` | the `security` job \| dependencies, config, the web layer, or a file, shell or raw-SQL call anywhere |  |
-| SPEC-0091 | current | non-functional |  | `CLAUDE.md:72` | `compose-smoke` and `release-image` (pull requests only) |  |
-| SPEC-0092 | current | non-functional |  | `CLAUDE.md:74` | The last two gate the images, not the code. |  |
-| SPEC-0093 | current | non-functional |  | `CLAUDE.md:78` | A plain `mix test` excludes three tags, split by what a test needs. |  |
-| SPEC-0094 | current | non-functional |  | `CLAUDE.md:78` | Two merge gates run them, each in a run of its own: the `integration` job (`:integration` with `:network`) and the `llm` job. |  |
-| SPEC-0095 | current | non-functional |  | `CLAUDE.md:80` | `:integration` — real OpenSearch, object store, NIF and Oban. |  |
-| SPEC-0096 | current | non-functional |  | `CLAUDE.md:80` | `docker compose up -d opensearch moto`, then `mix test --only integration`. |  |
-| SPEC-0097 | current | non-functional |  | `CLAUDE.md:81` | `:network` — the integration tests that also clone from the public internet. |  |
-| SPEC-0098 | current | non-functional |  | `CLAUDE.md:81` | `mix test --only integration --include network` is the gate's command. |  |
-| SPEC-0099 | current | non-functional |  | `CLAUDE.md:82` | `:llm` — real provider calls. `OPENAI_KEY=... mix test --only llm` (its conversation suite needs the OpenSearch node too). |  |
-| SPEC-0100 | current | constraint |  | `CLAUDE.md:84` | Unit and integration tests cannot share a run; `test_helper.exs` refuses `--include integration`. |  |
-| SPEC-0101 | current | constraint |  | `CLAUDE.md:84` | A live test asserts shapes and invariants, never generated content |  |
-| SPEC-0102 | current | constraint |  | `CLAUDE.md:129` | **Every public function you write has a `@spec`**, `@impl` callback implementations included, and every `@callback` and protocol function is fully typed. |  |
-| SPEC-0103 | current | constraint |  | `CLAUDE.md:132` | **Every custom struct defines `@type t :: %__MODULE__{}`** with every field typed; specs say `MyStruct.t()`, never `%MyStruct{}`. |  |
-| SPEC-0104 | current | constraint |  | `CLAUDE.md:133` | **Every `@type` has a `@typedoc`**, struct `t/0` included; `@typep` is exempt. |  |
-| SPEC-0105 | current | constraint |  | `CLAUDE.md:134` | Retrieval callbacks return `[struct()]`, not a specific struct, on purpose |  |
-| SPEC-0106 | current | constraint |  | `CLAUDE.md:135` | **List-of-struct arguments are guarded with `when is_list(arg)`**, not matched on their elements |  |
-| SPEC-0107 | current | constraint |  | `CLAUDE.md:136` | A module that depends on an external service takes its collaborator as an argument or from config, behind a behaviour with a mock. |  |
-| SPEC-0108 | current | behaviour |  | `CLAUDE.md:136` | An orchestration-layer module validates its required opts before it spawns, as `Cake.Conversation.start_link/1` and `start/1` do for `:gds`. |  |
-| SPEC-0109 | current | constraint |  | `CLAUDE.md:137` | every fallible pipeline operation reports `{:ok, _}`/`{:error, _}`; the exceptions are in `priv/reference/creating-things.md`. |  |
-| SPEC-0110 | current | non-functional |  | `CLAUDE.md:158` | the `--fail-above 3` baseline comes from `Conversation.State`'s defstruct DI defaults; it ratchets to 0 once those are decoupled. |  |
-| SPEC-0111 | current | behaviour |  | `CLAUDE.md:159` | `Books.Pipeline.ingest_with_sweep/5` leaves `embedding_status` at `:failed` after `retry_from_chunk` resolves a book's last failing chunk. |  |
-| SPEC-0112 | current | behaviour |  | `CLAUDE.md:160` | `Hexdoc.to_parsed_docs/1` accepts only a bare `defmodule` AST, so `enum.ex`, `kernel.ex`, `string.ex` and the like yield no `ParsedDocument` and no `FailedIngest`. |  |
-| SPEC-0113 | planned | behaviour |  | `CLAUDE.md:161` | Word, Excel, CSV and JPG pipelines are deferred. |  |
+| SPEC-0072 | current | behaviour |  | `README.md:138` | The Phoenix favicon and logo were removed with the rest of the Phoenix branding and nothing replaces them yet |  |
+| SPEC-0073 | current | behaviour |  | `README.md:138` | the root layout declares an empty icon (`<link rel="icon" href="data:,">`), so a browser tab shows none. |  |
+| SPEC-0074 | planned | behaviour |  | `README.md:138` | **Needed before the demo:** an icon for Cake. |  |
+| SPEC-0075 | planned | behaviour |  | `README.md:140` | **Post-demo planned:** test coverage expansion, Word/Excel/CSV/JPG pipelines. |  |
+| SPEC-0076 | planned | behaviour |  | `README.md:142` | autorating (`Search` or dedicated module) |  |
+| SPEC-0077 | planned | behaviour |  | `README.md:142` | cross-encoder reranking (`Search`) |  |
+| SPEC-0078 | planned | behaviour |  | `README.md:142` | HyDE-style query expansion (`Prompt` and a retrieval module that does not exist yet) |  |
+| SPEC-0079 | planned | behaviour |  | `README.md:142` | multi-index search and result merging (that same module; `Cake.Books.Retrieval`, which exists, is the Books GDS's read path and is not it). |  |
+| SPEC-0080 | retired | non-functional |  | `CLAUDE.md:58` | It runs compile `--force --warnings-as-errors`, `format --check-formatted` and `credo --strict` in the dev env (where the `boundary` compiler runs), then `test --exclude integration` in the test env, and stops at the first failure. | 2026-12-08: CLAUDE.md now names `cake.trace` in the chain; see SPEC-3121 |
+| SPEC-0081 | current | non-functional |  | `CLAUDE.md:59` | `mix quality.fast` (compile, credo, unused-deps check; no database) |  |
+| SPEC-0082 | current | non-functional |  | `CLAUDE.md:59` | `mix quality` (the same plus dialyzer) |  |
+| SPEC-0083 | current | non-functional | V | `CLAUDE.md:61` | If the session-start hook printed a line beginning `!!`, fix what it names before trusting a gate. |  |
+| SPEC-0084 | current | non-functional |  | `CLAUDE.md:63` | CI (`.github/workflows/quality.yml`) also runs gates `mix precommit` does not. |  |
+| SPEC-0085 | current | non-functional |  | `CLAUDE.md:68` | `mix docs --warnings-as-errors` (dev env) |  |
+| SPEC-0086 | current | non-functional |  | `CLAUDE.md:69` | `mix xref graph --label compile-connected --fail-above 3` |  |
+| SPEC-0087 | current | non-functional |  | `CLAUDE.md:70` | `mix dialyzer` (in `mix quality`) |  |
+| SPEC-0088 | current | non-functional |  | `CLAUDE.md:71` | `mix coveralls.json --exclude integration` \| code without tests: the minimum is in `coveralls.json` |  |
+| SPEC-0089 | current | non-functional |  | `CLAUDE.md:72` | the `laws` job \| a module a `.lawspec` file covers |  |
+| SPEC-0090 | current | non-functional |  | `CLAUDE.md:73` | the `security` job \| dependencies, config, the web layer, or a file, shell or raw-SQL call anywhere |  |
+| SPEC-0091 | current | non-functional |  | `CLAUDE.md:74` | `compose-smoke` and `release-image` (pull requests only) |  |
+| SPEC-0092 | current | non-functional |  | `CLAUDE.md:76` | The last two gate the images, not the code. |  |
+| SPEC-0093 | current | non-functional |  | `CLAUDE.md:80` | A plain `mix test` excludes three tags, split by what a test needs. |  |
+| SPEC-0094 | current | non-functional |  | `CLAUDE.md:80` | Two merge gates run them, each in a run of its own: the `integration` job (`:integration` with `:network`) and the `llm` job. |  |
+| SPEC-0095 | current | non-functional |  | `CLAUDE.md:82` | `:integration` — real OpenSearch, object store, NIF and Oban. |  |
+| SPEC-0096 | current | non-functional |  | `CLAUDE.md:82` | `docker compose up -d opensearch moto`, then `mix test --only integration`. |  |
+| SPEC-0097 | current | non-functional |  | `CLAUDE.md:83` | `:network` — the integration tests that also clone from the public internet. |  |
+| SPEC-0098 | current | non-functional |  | `CLAUDE.md:83` | `mix test --only integration --include network` is the gate's command. |  |
+| SPEC-0099 | current | non-functional |  | `CLAUDE.md:84` | `:llm` — real provider calls. `OPENAI_KEY=... mix test --only llm` (its conversation suite needs the OpenSearch node too). |  |
+| SPEC-0100 | current | constraint |  | `CLAUDE.md:86` | Unit and integration tests cannot share a run; `test_helper.exs` refuses `--include integration`. |  |
+| SPEC-0101 | current | constraint |  | `CLAUDE.md:86` | A live test asserts shapes and invariants, never generated content |  |
+| SPEC-0102 | current | constraint |  | `CLAUDE.md:131` | **Every public function you write has a `@spec`**, `@impl` callback implementations included, and every `@callback` and protocol function is fully typed. |  |
+| SPEC-0103 | current | constraint |  | `CLAUDE.md:134` | **Every custom struct defines `@type t :: %__MODULE__{}`** with every field typed; specs say `MyStruct.t()`, never `%MyStruct{}`. |  |
+| SPEC-0104 | current | constraint |  | `CLAUDE.md:135` | **Every `@type` has a `@typedoc`**, struct `t/0` included; `@typep` is exempt. |  |
+| SPEC-0105 | current | constraint |  | `CLAUDE.md:136` | Retrieval callbacks return `[struct()]`, not a specific struct, on purpose |  |
+| SPEC-0106 | current | constraint |  | `CLAUDE.md:137` | **List-of-struct arguments are guarded with `when is_list(arg)`**, not matched on their elements |  |
+| SPEC-0107 | current | constraint |  | `CLAUDE.md:138` | A module that depends on an external service takes its collaborator as an argument or from config, behind a behaviour with a mock. |  |
+| SPEC-0108 | current | behaviour |  | `CLAUDE.md:138` | An orchestration-layer module validates its required opts before it spawns, as `Cake.Conversation.start_link/1` and `start/1` do for `:gds`. |  |
+| SPEC-0109 | current | constraint |  | `CLAUDE.md:139` | every fallible pipeline operation reports `{:ok, _}`/`{:error, _}`; the exceptions are in `priv/reference/creating-things.md`. |  |
+| SPEC-0110 | current | non-functional |  | `CLAUDE.md:160` | the `--fail-above 3` baseline comes from `Conversation.State`'s defstruct DI defaults; it ratchets to 0 once those are decoupled. |  |
+| SPEC-0111 | current | behaviour |  | `CLAUDE.md:161` | `Books.Pipeline.ingest_with_sweep/5` leaves `embedding_status` at `:failed` after `retry_from_chunk` resolves a book's last failing chunk. |  |
+| SPEC-0112 | current | behaviour |  | `CLAUDE.md:162` | `Hexdoc.to_parsed_docs/1` accepts only a bare `defmodule` AST, so `enum.ex`, `kernel.ex`, `string.ex` and the like yield no `ParsedDocument` and no `FailedIngest`. |  |
+| SPEC-0113 | planned | behaviour |  | `CLAUDE.md:163` | Word, Excel, CSV and JPG pipelines are deferred. |  |
 | SPEC-0114 | current | constraint |  | `docs/architecture/inventories.md:7` | Each top-level context is a boundary that declares the boundaries it may call (`deps`) and the modules it makes public (`exports`) |  |
 | SPEC-0115 | current | constraint |  | `docs/architecture/inventories.md:7` | any cross-boundary call not covered by a declared dep is a compiler warning, which fails the build under `--warnings-as-errors` |  |
 | SPEC-0116 | current | behaviour |  | `docs/architecture/inventories.md:7` | Calls made from a protocol implementation are not checked unless it is classified into a boundary, and none of the four `defimpl`s is. |  |
@@ -150,7 +150,7 @@ Rules:
 | SPEC-0132 | current | constraint |  | `docs/architecture/inventories.md:14` | `CakeWeb` depends on `Cake`, `Cake.Accounts`, `Cake.Books`, `Cake.Candidates`, `Cake.Conversation`, `Cake.Embeddings` and `Cake.Search`, and exports `Endpoint` and `Telemetry` |  |
 | SPEC-0133 | current | behaviour |  | `docs/architecture/inventories.md:14` | `Cake.Jobs` depends on `Cake.Documents` |  |
 | SPEC-0134 | current | behaviour |  | `docs/architecture/inventories.md:14` | Cake.Application (top-level, `@moduledoc false`) on `Cake`, `CakeWeb` and `Cake.Search`. |  |
-| SPEC-0135 | current | behaviour |  | `docs/architecture/inventories.md:14` | `Mix.Tasks.Precommit` and `Mix.Tasks.Hooks.Install` with no deps, `Mix.Tasks.Cake.Nif.Check` depending on `Cake`. |  |
+| SPEC-0135 | retired | behaviour |  | `docs/architecture/inventories.md:14` | `Mix.Tasks.Precommit` and `Mix.Tasks.Hooks.Install` with no deps, `Mix.Tasks.Cake.Nif.Check` depending on `Cake`. | 2026-12-08: inventories.md now lists four Mix tasks; see SPEC-3122 |
 | SPEC-0136 | current | non-functional |  | `docs/architecture/inventories.md:16` | The compiler runs in `:dev`/`:prod` only — test files and support modules deliberately cross boundaries, so `:test` is excluded — and CI enforces it with a dev-env compile. |  |
 | SPEC-0137 | current | constraint |  | `docs/architecture/inventories.md:22` | Every one of them defines `@type t`. Both kinds of schema below `use Cake.Schema`. |  |
 | SPEC-0138 | current | behaviour |  | `docs/architecture/inventories.md:28` | Book-level metadata for book-like documents. GDS identity module for the Books GDS. |  |
@@ -1447,6 +1447,15 @@ Rules:
 | SPEC-3117 | current | behaviour |  | `feature_roadmap.md:29` | `Cake.Search` takes the mode as a required argument, and both callers in `lib/` pass `:hybrid` | added 2026-12-08 with the #436 corrections |
 | SPEC-3118 | current | behaviour |  | `docs/architecture/ingestion.md:31` | only `ingest/4`'s stages write it, so a book whose last failing chunk a sweep's `retry/4` later embeds and indexes still reads `failed` | added 2026-12-08 with the #436 corrections |
 | SPEC-3119 | current | non-functional |  | `.claude/rules/test-conventions.md:13` | exposing `*_fixture/1` helpers that insert through the context, or through the schema's changeset where the context has no create function (`Cake.BooksFixtures`, `Cake.ParsedDocumentFixtures`) | added 2026-12-08 with the #436 corrections |
+| SPEC-3121 | current | non-functional |  | `CLAUDE.md:59` | It runs compile `--force --warnings-as-errors`, `format --check-formatted`, `credo --strict` and `cake.trace` in the dev env (where the `boundary` compiler runs), then `test --exclude integration` in the test env, and stops at the first failure. | added 2026-12-08, replaces SPEC-0080 |
+| SPEC-3122 | current | behaviour |  | `docs/architecture/inventories.md:14` | `Mix.Tasks.Precommit`, `Mix.Tasks.Hooks.Install` and `Mix.Tasks.Cake.Trace` with no deps, `Mix.Tasks.Cake.Nif.Check` depending on `Cake`. | added 2026-12-08, replaces SPEC-0135 |
+| SPEC-3124 | current | constraint |  | `README.md:122` | Every module under `lib/`, and every public function written in its source, names the spec fragments it implements, in its doc metadata: `@moduledoc trace: [...]` and `@doc trace: [...]`. | added 2026-12-08 |
+| SPEC-3125 | current | constraint |  | `README.md:122` | The IDs are rows of `docs/spec/fragments.md`, the register. | added 2026-12-08 |
+| SPEC-3126 | current | constraint |  | `README.md:122` | An ID is never reused; a fragment whose source is gone is `retired`, and one the spec owner overruled is `rejected`. | added 2026-12-08 |
+| SPEC-3127 | current | constraint |  | `README.md:122` | Code may trace only to `current` and `planned` fragments. | added 2026-12-08 |
+| SPEC-3128 | current | behaviour |  | `README.md:122` | `mix cake.trace` checks all of this (CLAUDE.md, "Quality Gates"), and its moduledoc defines the exemptions: generated functions, framework callbacks, derived protocol implementations, and items marked `trace_exempt: :scaffolding` or `trace_exempt: :needs_spec`. | added 2026-12-08 |
+| SPEC-3129 | current | constraint |  | `README.md:126` | These seven public functions have no fragment, and are exempt with `@doc trace_exempt: :needs_spec` until they get one. | added 2026-12-08 |
+| SPEC-3130 | current | non-functional |  | `CLAUDE.md:67` | \| `mix cake.trace` (in `mix precommit` too) \| | added 2026-12-08 |
 
 ## LawSpec laws
 
@@ -3139,10 +3148,31 @@ Rules:
 | SPEC-3108 | current | behaviour |  | `test/mix/tasks/cake.nif.check_test.exs:117` | rejects anything but exactly one path, before touching the project |  |
 | SPEC-3109 | current | behaviour |  | `test/mix/tasks/cake.nif.check_test.exs:129` | extracts the happy-path fixture |  |
 | SPEC-3110 | current | behaviour |  | `test/mix/tasks/cake.nif.check_test.exs:136` | reports the truncated fixture as an error, not a crash |  |
-| SPEC-3111 | current | behaviour |  | `test/mix/tasks/precommit_test.exs:16` | runs compile, format and credo in the dev env, then the non-integration suite in the test env |  |
-| SPEC-3112 | current | behaviour |  | `test/mix/tasks/precommit_test.exs:27` | runs every step in order with its env and returns :ok when all exit 0 |  |
-| SPEC-3113 | current | behaviour |  | `test/mix/tasks/precommit_test.exs:36` | announces each step as the exact command line it runs |  |
-| SPEC-3114 | current | behaviour |  | `test/mix/tasks/precommit_test.exs:47` | stops at the first failing step and returns it with its exit status |  |
-| SPEC-3115 | current | behaviour |  | `test/mix/tasks/precommit_test.exs:62` | an empty step list is a no-op |  |
-| SPEC-3116 | current | behaviour |  | `test/mix/tasks/precommit_test.exs:69` | raises a Mix.Error naming the failing step |  |
+| SPEC-3111 | retired | behaviour |  | `test/mix/tasks/precommit_test.exs:16` | runs compile, format and credo in the dev env, then the non-integration suite in the test env | 2026-12-08: test renamed when the chain gained `cake.trace`; see SPEC-3123 |
+| SPEC-3112 | current | behaviour |  | `test/mix/tasks/precommit_test.exs:28` | runs every step in order with its env and returns :ok when all exit 0 |  |
+| SPEC-3113 | current | behaviour |  | `test/mix/tasks/precommit_test.exs:37` | announces each step as the exact command line it runs |  |
+| SPEC-3114 | current | behaviour |  | `test/mix/tasks/precommit_test.exs:48` | stops at the first failing step and returns it with its exit status |  |
+| SPEC-3115 | current | behaviour |  | `test/mix/tasks/precommit_test.exs:63` | an empty step list is a no-op |  |
+| SPEC-3116 | current | behaviour |  | `test/mix/tasks/precommit_test.exs:70` | raises a Mix.Error naming the failing step |  |
 | SPEC-3120 | current | behaviour |  | `test/cake/parsed_document_test.exs:18` | ParsedDocument.changeset/2 without text returns an error changeset |  |
+| SPEC-3123 | current | behaviour |  | `test/mix/tasks/precommit_test.exs:16` | runs compile, format, credo and the spec trace check in the dev env, then the non-integration suite in the test env | test name; added 2026-12-08, replaces SPEC-3111 |
+| SPEC-3131 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:18` | reads each row's ID and status and skips every other line | test name; added 2026-12-08 |
+| SPEC-3132 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:36` | rejects an ID that appears in two rows | test name; added 2026-12-08 |
+| SPEC-3133 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:45` | rejects a status other than current, planned, retired and rejected | test name; added 2026-12-08 |
+| SPEC-3134 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:50` | parses the repository's own register, where SPEC-1327 is rejected | test name; added 2026-12-08 |
+| SPEC-3135 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:58` | traces the module and every function written in source with a current or planned ID | test name; added 2026-12-08 |
+| SPEC-3136 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:68` | exempts a framework callback, a generated function and an item marked as scaffolding or needing spec | test name; added 2026-12-08 |
+| SPEC-3137 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:78` | fails nothing | test name; added 2026-12-08 |
+| SPEC-3138 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:82` | exempts a protocol implementation that @derive generated | test name; added 2026-12-08 |
+| SPEC-3139 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:90` | fails a module with no module trace | test name; added 2026-12-08 |
+| SPEC-3140 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:94` | fails a function with no trace, or an empty one | test name; added 2026-12-08 |
+| SPEC-3141 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:101` | fails an ID the register does not have, and a retired or rejected one | test name; added 2026-12-08 |
+| SPEC-3142 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:111` | fails a trace that is not a list of IDs, and an exemption outside the approved ones | test name; added 2026-12-08 |
+| SPEC-3143 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:118` | checks the IDs an exempt item names | test name; added 2026-12-08 |
+| SPEC-3144 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:123` | does not exempt the callback of a behaviour defined in Cake itself | test name; added 2026-12-08 |
+| SPEC-3145 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:127` | fails a hand-written protocol implementation with no module trace, and exempts its callback | test name; added 2026-12-08 |
+| SPEC-3146 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:137` | counts modules and functions as traced, exempt or failing | test name; added 2026-12-08 |
+| SPEC-3147 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:148` | prints one table row per failure and the counts | test name; added 2026-12-08 |
+| SPEC-3148 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:159` | prints only the counts when nothing fails | test name; added 2026-12-08 |
+| SPEC-3149 | current | behaviour |  | `test/mix/tasks/cake.trace_property_test.exs:33` | a register of unique IDs renders and parses back to the same ID-to-status map | property name; added 2026-12-08 |
+| SPEC-3150 | current | behaviour |  | `test/mix/tasks/cake.trace_property_test.exs:39` | a register that repeats any ID is refused, naming the repeated ID | property name; added 2026-12-08 |

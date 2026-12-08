@@ -23,6 +23,8 @@ Counts after Phase 3:
 | Public functions written in source | 392 | 375: TRACED 260, WEAK 36, UNTRACED 7, EXEMPT 72 |
 | Modules | 111 | 111: TRACED 105, WEAK 1, EXEMPT 5 |
 
+Phase 4 (`mix cake.trace`, in `mix precommit` and CI): at your direction the 7 UNTRACED functions below are exempt with `@doc trace_exempt: :needs_spec`, listed in the README ("Spec Traceability", "Waiting for spec") to be fleshed out; the Phoenix scaffolding is marked `trace_exempt: :scaffolding`. The register grew to 3150 IDs (SPEC-3121–3150 for the task's own docs and tests; SPEC-0080, SPEC-0135 and SPEC-3111 retired because their sources changed).
+
 Encoded in `docs/spec/fragments.md`. Annotated with `@doc trace:` / `@moduledoc trace:`: 298 functions and 106 modules (TRACED and WEAK items, and the two protocol functions). The 7 UNTRACED functions are deliberately not annotated; `mix cake.trace` reports them:
 
 - `Cake.Accounts.User.doc_attrs/0`
