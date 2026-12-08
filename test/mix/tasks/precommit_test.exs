@@ -13,11 +13,12 @@ defmodule Mix.Tasks.PrecommitTest do
   end
 
   describe "steps/0" do
-    test "runs compile, format and credo in the dev env, then the non-integration suite in the test env" do
+    test "runs compile, format, credo and the spec trace check in the dev env, then the non-integration suite in the test env" do
       assert Precommit.steps() == [
                {:dev, ["compile", "--force", "--warnings-as-errors"]},
                {:dev, ["format", "--check-formatted"]},
                {:dev, ["credo", "--strict"]},
+               {:dev, ["cake.trace"]},
                {:test, ["test", "--exclude", "integration"]}
              ]
     end
