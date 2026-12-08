@@ -64,7 +64,7 @@ CI (`.github/workflows/quality.yml`) also runs gates `mix precommit` does not. R
 
 | Gate | Trips when you change |
 |---|---|
-| `mix cake.trace` (in `mix precommit` too) | a module or public function under `lib/`, a `trace` or `trace_exempt` annotation, `docs/spec/fragments.md`, or any line a current or planned fragment quotes: every new item traces to a current or planned fragment, and every such fragment's quote is on the line it cites (README, "Spec Traceability"). When an edit moves a quoted line, move the fragment's `path:line`; when it changes what the line says, retire the fragment and add one with the next free ID |
+| `mix cake.trace` (in `mix precommit` too) | a module or public function under `lib/`, a `trace` or `trace_exempt` annotation, `docs/spec/fragments.md`, or any line a current or planned fragment quotes: every new item traces to a current or planned fragment, and every such fragment's quote is on the line it cites (README, "Spec Traceability"). When an edit moves a quoted line, run `mix cake.trace --reanchor`, which moves the fragment's `path:line` where exactly one place in the file holds its quote, then settle what it lists by hand; when it changes what the line says, retire the fragment and add one with the next free ID |
 | `mix docs --warnings-as-errors` (dev env) | a `@moduledoc`, `@doc` or `@typedoc`, the README, or a file under `docs/architecture/` or `docs/runbooks/` |
 | `mix xref graph --label compile-connected --fail-above 3` | compile-time dependencies between modules |
 | `mix dialyzer` (in `mix quality`) | specs or types |

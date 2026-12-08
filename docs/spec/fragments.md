@@ -10,7 +10,7 @@ Rules:
 - **Flags:** `X` contradicts another source, `V` too vague to trace to, `S` describes history.
 - The security overview's line numbers are those of `pdftotext cake_security_overview.pdf -`.
 
-3164 IDs: 2975 current, 121 retired, 67 planned, 1 rejected. Next free ID: SPEC-3165.
+3172 IDs: 2983 current, 121 retired, 67 planned, 1 rejected. Next free ID: SPEC-3173.
 
 ## Prose
 
@@ -1459,6 +1459,8 @@ Rules:
 | SPEC-3151 | current | constraint |  | `README.md:122` | It also checks that each current or planned fragment still quotes its source: the quote must be on the lines its `path:line` cites, whitespace aside. | added 2026-12-08 |
 | SPEC-3152 | current | constraint |  | `README.md:122` | The security overview PDF's 15 current fragments are the exception, counted as unchecked, because their line numbers are those of `pdftotext`. | added 2026-12-08 |
 | SPEC-3153 | current | non-functional |  | `CLAUDE.md:67` | and every such fragment's quote is on the line it cites | added 2026-12-08 |
+| SPEC-3165 | current | behaviour |  | `README.md:122` | When an edit only moves quoted lines, `mix cake.trace --reanchor` rewrites each such fragment's `path:line` where exactly one run of lines in the same file holds its quote, and lists the fragments it cannot place. | added 2026-12-08 |
+| SPEC-3166 | current | non-functional |  | `CLAUDE.md:67` | run `mix cake.trace --reanchor`, which moves the fragment's `path:line` where exactly one place in the file holds its quote | added 2026-12-08 |
 
 ## LawSpec laws
 
@@ -3190,3 +3192,9 @@ Rules:
 | SPEC-3162 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:260` | prints only the counts when every quote is found | test name; added 2026-12-08 |
 | SPEC-3163 | current | behaviour |  | `test/mix/tasks/cake.trace_property_test.exs:59` | any run of words cut from a cited line passes, however its spaces are laid out | property name; added 2026-12-08 |
 | SPEC-3164 | current | behaviour |  | `test/mix/tasks/cake.trace_property_test.exs:82` | a quote that is on no line of the source fails at whichever line it cites | property name; added 2026-12-08 |
+| SPEC-3167 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:271` | moves a fragment whose quote is now on exactly one other line, and changes nothing else in its row | test name; added 2026-12-08 |
+| SPEC-3168 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:281` | moves a cited range to the one range of the same length that holds the quote | test name; added 2026-12-08 |
+| SPEC-3169 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:291` | leaves a fragment whose quote is on several lines, or on none, and says why | test name; added 2026-12-08 |
+| SPEC-3170 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:313` | leaves passing, retired, rejected and PDF fragments, and every other line, as they are | test name; added 2026-12-08 |
+| SPEC-3171 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:333` | prints each move and each fragment it could not move | test name; added 2026-12-08 |
+| SPEC-3172 | current | behaviour |  | `test/mix/tasks/cake.trace_property_test.exs:99` | a register whose quotes each sit on one line of the source passes check_quotes once reanchored, however wrong its line numbers were | property name; added 2026-12-08 |
