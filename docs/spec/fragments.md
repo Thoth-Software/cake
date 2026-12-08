@@ -10,7 +10,7 @@ Rules:
 - **Flags:** `X` contradicts another source, `V` too vague to trace to, `S` describes history.
 - The security overview's line numbers are those of `pdftotext cake_security_overview.pdf -`.
 
-3150 IDs: 2961 current, 121 retired, 67 planned, 1 rejected. Next free ID: SPEC-3151.
+3164 IDs: 2975 current, 121 retired, 67 planned, 1 rejected. Next free ID: SPEC-3165.
 
 ## Prose
 
@@ -1456,6 +1456,9 @@ Rules:
 | SPEC-3128 | current | behaviour |  | `README.md:122` | `mix cake.trace` checks all of this (CLAUDE.md, "Quality Gates"), and its moduledoc defines the exemptions: generated functions, framework callbacks, derived protocol implementations, and items marked `trace_exempt: :scaffolding` or `trace_exempt: :needs_spec`. | added 2026-12-08 |
 | SPEC-3129 | current | constraint |  | `README.md:126` | These seven public functions have no fragment, and are exempt with `@doc trace_exempt: :needs_spec` until they get one. | added 2026-12-08 |
 | SPEC-3130 | current | non-functional |  | `CLAUDE.md:67` | \| `mix cake.trace` (in `mix precommit` too) \| | added 2026-12-08 |
+| SPEC-3151 | current | constraint |  | `README.md:122` | It also checks that each current or planned fragment still quotes its source: the quote must be on the lines its `path:line` cites, whitespace aside. | added 2026-12-08 |
+| SPEC-3152 | current | constraint |  | `README.md:122` | The security overview PDF's 15 current fragments are the exception, counted as unchecked, because their line numbers are those of `pdftotext`. | added 2026-12-08 |
+| SPEC-3153 | current | non-functional |  | `CLAUDE.md:67` | and every such fragment's quote is on the line it cites | added 2026-12-08 |
 
 ## LawSpec laws
 
@@ -1558,12 +1561,12 @@ Rules:
 | SPEC-1518 | current | behaviour |  | `test/cake/accounts/user_property_test.exs:270` | the table holds two usernames exactly when they differ by more than letter case |  |
 | SPEC-1519 | current | behaviour |  | `test/cake/accounts/user_property_test.exs:285` | the table refuses a row with no email, whatever its username |  |
 | SPEC-1520 | current | behaviour |  | `test/cake/accounts/user_property_test.exs:295` | the table still holds one row per email, whatever its letter case |  |
-| SPEC-1521 | current | behaviour | V | `test/cake/accounts_concurrency_property_test.exs:331` | a #{...} that arrives while the same user's promotion is uncommitted is refused once it commits |  |
-| SPEC-1522 | current | behaviour | V | `test/cake/accounts_concurrency_property_test.exs:434` | a #{...} that arrives while the same admin's confirmation #{...} is uncommitted is refused once it commits |  |
-| SPEC-1523 | current | behaviour | V | `test/cake/accounts_concurrency_property_test.exs:488` | a #{...} that arrives while the other admin's confirmation is being taken back is refused once that commits |  |
-| SPEC-1524 | current | behaviour | V | `test/cake/accounts_concurrency_property_test.exs:516` | a confirmation taken back while the other admin's #{...} is uncommitted is refused once that commits |  |
-| SPEC-1525 | current | behaviour | V | `test/cake/accounts_concurrency_property_test.exs:639` | #{...} that waits on the same user's deletion answers as for a user who is gone |  |
-| SPEC-1526 | current | behaviour | V | `test/cake/accounts_concurrency_property_test.exs:683` | #{...} that waits on the same admin's demotion answers with the role the demotion left |  |
+| SPEC-1521 | current | behaviour | V | `test/cake/accounts_concurrency_property_test.exs:331` | a #{name} that arrives while the same user's promotion is uncommitted is refused once it commits |  |
+| SPEC-1522 | current | behaviour | V | `test/cake/accounts_concurrency_property_test.exs:434` | a #{name} that arrives while the same admin's confirmation #{way} is uncommitted is refused once it commits |  |
+| SPEC-1523 | current | behaviour | V | `test/cake/accounts_concurrency_property_test.exs:488` | a #{name} that arrives while the other admin's confirmation is being taken back is refused once that commits |  |
+| SPEC-1524 | current | behaviour | V | `test/cake/accounts_concurrency_property_test.exs:516` | a confirmation taken back while the other admin's #{name} is uncommitted is refused once that commits |  |
+| SPEC-1525 | current | behaviour | V | `test/cake/accounts_concurrency_property_test.exs:639` | #{name} that waits on the same user's deletion answers as for a user who is gone |  |
+| SPEC-1526 | current | behaviour | V | `test/cake/accounts_concurrency_property_test.exs:683` | #{Keyword.fetch!(@requests_about_a_user, request)} that waits on the same admin's demotion answers with the role the demotion left |  |
 | SPEC-1527 | current | behaviour |  | `test/cake/accounts_concurrency_property_test.exs:706` | of requests made at once, exactly those that would leave no confirmed admin are refused |  |
 | SPEC-1528 | current | behaviour |  | `test/cake/accounts_concurrency_property_test.exs:722` | with members promoted and admins confirmed in the same instant, a confirmed admin still remains and each spares at most one refusal |  |
 | SPEC-1529 | current | behaviour |  | `test/cake/accounts_concurrency_property_test.exs:750` | from no admins, whatever promotions and demotions of the same users race, an admin is left exactly when one was promoted |  |
@@ -1617,10 +1620,10 @@ Rules:
 | SPEC-1577 | current | behaviour |  | `test/cake/accounts_test.exs:488` | goes by the role in the database, not the role on the struct it is given |  |
 | SPEC-1578 | current | behaviour |  | `test/cake/accounts_test.exs:504` | lets the operator confirm anyone, and take it back from anyone but the last confirmed admin |  |
 | SPEC-1579 | current | behaviour |  | `test/cake/accounts_test.exs:527` | where no admin is confirmed, the operator confirms one, and taking back what is not there is still no change |  |
-| SPEC-1580 | current | behaviour | V | `test/cake/accounts_test.exs:553` | #{...} refuses to take away the last confirmed admin while only unconfirmed admins would remain, and changes nothing |  |
-| SPEC-1581 | current | behaviour | V | `test/cake/accounts_test.exs:562` | #{...} goes by the confirmation in the database, not the one on the struct it is given |  |
-| SPEC-1582 | current | behaviour | V | `test/cake/accounts_test.exs:573` | #{...} takes away an unconfirmed admin while another admin remains, confirmed or not |  |
-| SPEC-1583 | current | behaviour | V | `test/cake/accounts_test.exs:585` | #{...} refuses to take away the only admin there is when they are unconfirmed, as the last admin |  |
+| SPEC-1580 | current | behaviour | V | `test/cake/accounts_test.exs:553` | #{name} refuses to take away the last confirmed admin while only unconfirmed admins would remain, and changes nothing |  |
+| SPEC-1581 | current | behaviour | V | `test/cake/accounts_test.exs:562` | #{name} goes by the confirmation in the database, not the one on the struct it is given |  |
+| SPEC-1582 | current | behaviour | V | `test/cake/accounts_test.exs:573` | #{name} takes away an unconfirmed admin while another admin remains, confirmed or not |  |
+| SPEC-1583 | current | behaviour | V | `test/cake/accounts_test.exs:585` | #{name} refuses to take away the only admin there is when they are unconfirmed, as the last admin |  |
 | SPEC-1584 | current | behaviour | V | `test/cake/accounts_test.exs:596` | promotes a member |  |
 | SPEC-1585 | current | behaviour |  | `test/cake/accounts_test.exs:605` | demotes an admin while another admin remains |  |
 | SPEC-1586 | current | behaviour |  | `test/cake/accounts_test.exs:615` | refuses to demote the last admin, and changes nothing |  |
@@ -1670,7 +1673,7 @@ Rules:
 | SPEC-1630 | current | behaviour |  | `test/cake/accounts_test.exs:1085` | validates maximum values for password for security |  |
 | SPEC-1631 | current | behaviour | V | `test/cake/accounts_test.exs:1091` | updates the password |  |
 | SPEC-1632 | current | behaviour |  | `test/cake/accounts_test.exs:1097` | deletes all tokens for the given user |  |
-| SPEC-1633 | current | behaviour | V | `test/cake/accounts_test.exs:1202` | #{...} answers as for a user who no longer exists, and leaves nothing behind |  |
+| SPEC-1633 | current | behaviour | V | `test/cake/accounts_test.exs:1202` | #{name} answers as for a user who no longer exists, and leaves nothing behind |  |
 | SPEC-1634 | current | behaviour |  | `test/cake/accounts_test.exs:1225` | does not include password |  |
 | SPEC-1635 | current | behaviour |  | `test/cake/accounts_test.exs:1233` | returns every user, ordered by username whatever its letter case |  |
 | SPEC-1636 | current | behaviour |  | `test/cake/accounts_test.exs:1243` | returns users as get_user!/1 does |  |
@@ -1920,7 +1923,7 @@ Rules:
 | SPEC-1880 | current | behaviour |  | `test/cake/candidates_test.exs:102` | several chunks on one page render a single-page label, not a range |  |
 | SPEC-1881 | current | behaviour |  | `test/cake/candidates_test.exs:111` | no page numbers renders no page label |  |
 | SPEC-1882 | current | behaviour |  | `test/cake/citable_property_test.exs:64` | metadata/1 returns exactly the five contract keys, with the documented types |  |
-| SPEC-1883 | current | behaviour | V | `test/cake/citable_property_test.exs:78` | preview is the text's first #{...} graphemes: a prefix, never longer |  |
+| SPEC-1883 | current | behaviour | V | `test/cake/citable_property_test.exs:78` | preview is the text's first #{@preview_length} graphemes: a prefix, never longer |  |
 | SPEC-1884 | current | behaviour |  | `test/cake/citable_test.exs:22` | returns a map with exactly the five required keys |  |
 | SPEC-1885 | current | behaviour |  | `test/cake/citable_test.exs:27` | id is the chunk's UUID |  |
 | SPEC-1886 | current | behaviour |  | `test/cake/citable_test.exs:31` | preview is the first 200 characters when text is longer than 200 chars |  |
@@ -2214,8 +2217,8 @@ Rules:
 | SPEC-2174 | current | behaviour |  | `test/cake/generation/open_ai_test.exs:40` | returns normalized completion on 200 with completed status |  |
 | SPEC-2175 | current | behaviour |  | `test/cake/generation/open_ai_test.exs:70` | maps status=incomplete item to finish_reason :length |  |
 | SPEC-2176 | current | behaviour |  | `test/cake/generation/open_ai_test.exs:89` | defaults finish_reason to :stop when status is absent on the item |  |
-| SPEC-2177 | current | behaviour |  | `test/cake/generation/open_ai_test.exs:104` | defaults model to "unknown" when the body's model is not a string (review finding) |  |
-| SPEC-2178 | current | behaviour |  | `test/cake/generation/open_ai_test.exs:116` | defaults model to "unknown" when body omits it |  |
+| SPEC-2177 | current | behaviour |  | `test/cake/generation/open_ai_test.exs:104` | defaults model to \"unknown\" when the body's model is not a string (review finding) |  |
+| SPEC-2178 | current | behaviour |  | `test/cake/generation/open_ai_test.exs:116` | defaults model to \"unknown\" when body omits it |  |
 | SPEC-2179 | current | behaviour |  | `test/cake/generation/open_ai_test.exs:130` | accepts legacy prompt_tokens/completion_tokens keys |  |
 | SPEC-2180 | current | behaviour |  | `test/cake/generation/open_ai_test.exs:147` | falls back to zero usage when the counts are not non-negative integers (review finding) |  |
 | SPEC-2181 | current | behaviour |  | `test/cake/generation/open_ai_test.exs:165` | an explicit null usage is zero usage, unlike an absent key (review finding) |  |
@@ -2324,7 +2327,7 @@ Rules:
 | SPEC-2284 | current | behaviour |  | `test/cake/parsed_document_test.exs:108` | returns false when package differs |  |
 | SPEC-2285 | current | behaviour |  | `test/cake/parsed_document_test.exs:119` | returns false when title differs |  |
 | SPEC-2286 | current | behaviour |  | `test/cake/pipelines_property_test.exs:86` | returns {:error, {step, reason}} and persists exactly one matching fatal row |  |
-| SPEC-2287 | current | behaviour |  | `test/cake/pipelines_property_test.exs:116` | persists exactly one matching fatal row tagged step "ingest" |  |
+| SPEC-2287 | current | behaviour |  | `test/cake/pipelines_property_test.exs:116` | persists exactly one matching fatal row tagged step \"ingest\" |  |
 | SPEC-2288 | current | behaviour |  | `test/cake/pipelines_property_test.exs:144` | passes through every {:ok, value} in input order |  |
 | SPEC-2289 | current | behaviour |  | `test/cake/pipelines_property_test.exs:161` | drops every {:error, _} and persists one non-fatal row per error |  |
 | SPEC-2290 | current | behaviour |  | `test/cake/pipelines_search_backend_property_test.exs:57` | a crashed index task never aborts the run: survivors are indexed, crashes recorded by id |  |
@@ -2728,8 +2731,8 @@ Rules:
 | SPEC-2688 | current | behaviour |  | `test/cake_web/components/core_components_test.exs:65` | shows the action when one is given |  |
 | SPEC-2689 | current | behaviour |  | `test/cake_web/components/core_components_test.exs:81` | has no action area when none is given |  |
 | SPEC-2690 | current | behaviour |  | `test/cake_web/components/core_components_test.exs:95` | announces its text as a status, beside an indicator hidden from screen readers |  |
-| SPEC-2691 | current | behaviour | V | `test/cake_web/components/core_components_test.exs:118` | kind #{...}: a daisyUI #{...} alert, announced as #{...}, with an icon |  |
-| SPEC-2692 | current | behaviour | V | `test/cake_web/components/core_components_test.exs:138` | kind #{...} with role #{...}: the role given replaces the kind's, and nothing else changes |  |
+| SPEC-2691 | current | behaviour | V | `test/cake_web/components/core_components_test.exs:118` | kind #{kind}: a daisyUI #{kind} alert, announced as #{role}, with an icon |  |
+| SPEC-2692 | current | behaviour | V | `test/cake_web/components/core_components_test.exs:138` | kind #{kind} with role #{role}: the role given replaces the kind's, and nothing else changes |  |
 | SPEC-2693 | current | behaviour |  | `test/cake_web/components/core_components_test.exs:155` | is an info notice unless told otherwise |  |
 | SPEC-2694 | current | behaviour |  | `test/cake_web/components/core_components_test.exs:167` | shows its title above the body when given one |  |
 | SPEC-2695 | current | behaviour |  | `test/cake_web/components/core_components_test.exs:183` | has no title element when given none |  |
@@ -2771,8 +2774,8 @@ Rules:
 | SPEC-2731 | current | behaviour |  | `test/cake_web/controllers/books_controller_test.exs:87` | appends the format when the key's basename has a dot that is not that extension |  |
 | SPEC-2732 | current | behaviour |  | `test/cake_web/controllers/books_controller_test.exs:105` | matches an existing extension to the format case-insensitively |  |
 | SPEC-2733 | current | behaviour |  | `test/cake_web/controllers/books_controller_test.exs:117` | keeps a key that already carries an extension as the filename |  |
-| SPEC-2734 | current | behaviour |  | `test/cake_web/controllers/error_html_test.exs:21` | renders 404.html: the code, "Not Found" and a link home |  |
-| SPEC-2735 | current | behaviour |  | `test/cake_web/controllers/error_html_test.exs:29` | renders 500.html: the code, "Internal Server Error" and a link home |  |
+| SPEC-2734 | current | behaviour |  | `test/cake_web/controllers/error_html_test.exs:21` | renders 404.html: the code, \"Not Found\" and a link home |  |
+| SPEC-2735 | current | behaviour |  | `test/cake_web/controllers/error_html_test.exs:29` | renders 500.html: the code, \"Internal Server Error\" and a link home |  |
 | SPEC-2736 | current | behaviour |  | `test/cake_web/controllers/error_html_test.exs:37` | renders every other status the same way, with its own code and message |  |
 | SPEC-2737 | current | behaviour |  | `test/cake_web/controllers/error_html_test.exs:48` | is answered 404 with the error page inside the root layout |  |
 | SPEC-2738 | current | behaviour |  | `test/cake_web/controllers/error_html_test.exs:59` | carries no Phoenix branding |  |
@@ -3007,7 +3010,7 @@ Rules:
 | SPEC-2967 | current | behaviour |  | `test/cake_web/live/upload_live_test.exs:450` | is an error alert, with a way back to the form |  |
 | SPEC-2968 | current | behaviour |  | `test/cake_web/live/upload_live_test.exs:479` | says that it shows no progress, and to keep the tab open |  |
 | SPEC-2969 | current | behaviour |  | `test/cake_web/live/upload_live_test.exs:502` | reports the figures, and that nothing was ingested when nothing was |  |
-| SPEC-2970 | current | behaviour |  | `test/cake_web/live/upload_live_test.exs:527` | "Upload more" goes back to an empty form, and is not the primary button |  |
+| SPEC-2970 | current | behaviour |  | `test/cake_web/live/upload_live_test.exs:527` | \"Upload more\" goes back to an empty form, and is not the primary button |  |
 | SPEC-2971 | current | behaviour |  | `test/cake_web/live/upload_live_test.exs:548` | is a success with the pipeline's banner and links to the documents and the chat |  |
 | SPEC-2972 | current | behaviour |  | `test/cake_web/live/upload_live_test.exs:562` | is a warning when some failed, and still links to the chat |  |
 | SPEC-2973 | current | behaviour |  | `test/cake_web/live/upload_live_test.exs:576` | says that nothing new was indexed when nothing was, without calling it a success |  |
@@ -3176,3 +3179,14 @@ Rules:
 | SPEC-3148 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:159` | prints only the counts when nothing fails | test name; added 2026-12-08 |
 | SPEC-3149 | current | behaviour |  | `test/mix/tasks/cake.trace_property_test.exs:33` | a register of unique IDs renders and parses back to the same ID-to-status map | property name; added 2026-12-08 |
 | SPEC-3150 | current | behaviour |  | `test/mix/tasks/cake.trace_property_test.exs:39` | a register that repeats any ID is refused, naming the repeated ID | property name; added 2026-12-08 |
+| SPEC-3154 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:176` | passes a quote on its cited line, and one spread across its cited range | test name; added 2026-12-08 |
+| SPEC-3155 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:189` | ignores differences in whitespace and reads an escaped pipe in a quote as a pipe | test name; added 2026-12-08 |
+| SPEC-3156 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:198` | fails a quote that is no longer on its cited line | test name; added 2026-12-08 |
+| SPEC-3157 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:206` | fails a source that does not exist, and a line past the end of its file | test name; added 2026-12-08 |
+| SPEC-3158 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:222` | fails a row with no `path:line` source | test name; added 2026-12-08 |
+| SPEC-3159 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:228` | skips retired and rejected fragments, whose sources no longer say it | test name; added 2026-12-08 |
+| SPEC-3160 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:237` | does not check a PDF source, and lists it as unchecked | test name; added 2026-12-08 |
+| SPEC-3161 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:245` | prints one row per failing fragment and the counts | test name; added 2026-12-08 |
+| SPEC-3162 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:260` | prints only the counts when every quote is found | test name; added 2026-12-08 |
+| SPEC-3163 | current | behaviour |  | `test/mix/tasks/cake.trace_property_test.exs:59` | any run of words cut from a cited line passes, however its spaces are laid out | property name; added 2026-12-08 |
+| SPEC-3164 | current | behaviour |  | `test/mix/tasks/cake.trace_property_test.exs:82` | a quote that is on no line of the source fails at whichever line it cites | property name; added 2026-12-08 |
