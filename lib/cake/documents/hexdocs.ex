@@ -2,6 +2,7 @@ defmodule Cake.Documents.Hexdocs do
   @moduledoc """
   The Hexdocs context.
   """
+  @moduledoc trace: ["SPEC-0063", "SPEC-0220", "SPEC-0316"]
 
   import Ecto.Query, warn: false
   alias Cake.Repo
@@ -25,6 +26,7 @@ defmodule Cake.Documents.Hexdocs do
   Backed by `Repo.exists?/1`, so it is tolerant of pre-existing duplicates
   (there is no unique constraint on the pair) and never raises on a match.
   """
+  @doc trace: ["SPEC-0220", "SPEC-2075", "SPEC-2216"]
   @spec hexdoc_exists?(String.t(), String.t()) :: boolean()
   def hexdoc_exists?(module, version) do
     Hexdoc.base_query()
@@ -45,6 +47,7 @@ defmodule Cake.Documents.Hexdocs do
       {:error, %Ecto.Changeset{}}
 
   """
+  @doc trace: ["SPEC-2210", "SPEC-2211"]
   @spec create_hexdoc(map()) :: {:ok, Hexdoc.t()} | {:error, Ecto.Changeset.t()}
   def create_hexdoc(attrs \\ %{}) do
     %Hexdoc{}

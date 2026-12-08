@@ -4,6 +4,7 @@ defmodule Cake.Accounts.UserToken do
   and the emailed (hashed) tokens used for confirmation, password reset, and
   email change, each with its own validity window.
   """
+  @moduledoc trace: ["SPEC-0147"]
 
   use Cake.Schema
   import Ecto.Query
@@ -65,6 +66,7 @@ defmodule Cake.Accounts.UserToken do
   and devices in the UI and allow users to explicitly expire any
   session they deem invalid.
   """
+  @doc trace: ["SPEC-1616"]
   @spec build_session_token(%Cake.Accounts.User{}) :: {binary(), %__MODULE__{}}
   def build_session_token(user) do
     token = :crypto.strong_rand_bytes(@rand_size)
@@ -79,6 +81,7 @@ defmodule Cake.Accounts.UserToken do
   The token is valid if it matches the value in the database and it has
   not expired (after @session_validity_in_days).
   """
+  @doc trace: ["SPEC-1617", "SPEC-1618"]
   @spec verify_session_token_query(binary()) :: {:ok, Ecto.Query.t()}
   def verify_session_token_query(token) do
     query =
@@ -103,6 +106,7 @@ defmodule Cake.Accounts.UserToken do
   Users can easily adapt the existing code to provide other types of delivery methods,
   for example, by phone numbers.
   """
+  @doc trace: ["SPEC-1604", "SPEC-1621", "SPEC-1625"]
   @spec build_email_token(%Cake.Accounts.User{}, String.t()) :: {String.t(), %__MODULE__{}}
   def build_email_token(user, context) do
     build_hashed_token(user, context, user.email)
@@ -134,6 +138,7 @@ defmodule Cake.Accounts.UserToken do
   for resetting the password. For verifying requests to change the email,
   see `verify_change_email_token_query/2`.
   """
+  @doc trace: ["SPEC-1622", "SPEC-1623", "SPEC-1626"]
   @spec verify_email_token_query(String.t(), String.t()) :: {:ok, Ecto.Query.t()} | :error
   def verify_email_token_query(token, context) do
     case Base.url_decode64(token, padding: false) do
@@ -172,6 +177,7 @@ defmodule Cake.Accounts.UserToken do
   database and if it has not expired (after @change_email_validity_in_days).
   The context must always start with "change:".
   """
+  @doc trace: ["SPEC-1605", "SPEC-1606"]
   @spec verify_change_email_token_query(String.t(), String.t()) :: {:ok, Ecto.Query.t()} | :error
   def verify_change_email_token_query(token, "change:" <> _ = context) do
     case Base.url_decode64(token, padding: false) do
@@ -192,6 +198,7 @@ defmodule Cake.Accounts.UserToken do
   @doc """
   Returns the query for the token with the given value and context.
   """
+  @doc trace: ["SPEC-1605", "SPEC-1606", "SPEC-1617"]
   @spec by_token_and_context_query(binary(), String.t()) :: Ecto.Query.t()
   def by_token_and_context_query(token, context) do
     from UserToken, where: [token: ^token, context: ^context]
@@ -200,6 +207,7 @@ defmodule Cake.Accounts.UserToken do
   @doc """
   Returns the query for all of the given user's tokens in the given contexts.
   """
+  @doc trace: ["SPEC-0613", "SPEC-0619", "SPEC-0675"]
   @spec by_user_and_contexts_query(%Cake.Accounts.User{}, :all | [String.t()]) :: Ecto.Query.t()
   def by_user_and_contexts_query(user, :all) do
     from t in UserToken, where: t.user_id == ^user.id

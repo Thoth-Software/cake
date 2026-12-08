@@ -2,6 +2,7 @@ defmodule Cake.Books do
   @moduledoc """
   The Books context.
   """
+  @moduledoc trace: ["SPEC-0033", "SPEC-0121", "SPEC-0122"]
 
   use Boundary,
     top_level?: true,
@@ -23,6 +24,7 @@ defmodule Cake.Books do
       [%ParsedBook{}, ...]
 
   """
+  @doc trace: ["SPEC-1840"]
   @spec list_parsed_books() :: [ParsedBook.t()]
   def list_parsed_books do
     Repo.all(ParsedBook)
@@ -64,6 +66,7 @@ defmodule Cake.Books do
       [%{id: "...", title: "Annual Report", ...}, ...]
 
   """
+  @doc trace: ["SPEC-0584", "SPEC-1838", "SPEC-1841"]
   @spec list_parsed_books_newest_first() :: [parsed_book_listing()]
   def list_parsed_books_newest_first do
     Repo.all(
@@ -82,6 +85,7 @@ defmodule Cake.Books do
       42
 
   """
+  @doc trace: ["SPEC-0591", "SPEC-1839", "SPEC-1845"]
   @spec count_chunks(ParsedBook.t()) :: non_neg_integer()
   def count_chunks(%ParsedBook{id: id}) do
     Repo.aggregate(from(c in Chunk, where: c.parsed_book_id == ^id), :count)
@@ -102,6 +106,7 @@ defmodule Cake.Books do
       ** (Ecto.NoResultsError)
 
   """
+  @doc trace: ["SPEC-1847"]
   @spec get_parsed_book!(binary()) :: ParsedBook.t()
   def get_parsed_book!(id), do: Repo.get!(ParsedBook, id)
 
@@ -117,6 +122,7 @@ defmodule Cake.Books do
       {:error, %Ecto.Changeset{}}
 
   """
+  @doc trace: ["SPEC-1850", "SPEC-1851"]
   @spec update_parsed_book(ParsedBook.t(), map()) ::
           {:ok, ParsedBook.t()} | {:error, Ecto.Changeset.t()}
   def update_parsed_book(%ParsedBook{} = parsed_book, attrs) do
@@ -137,6 +143,7 @@ defmodule Cake.Books do
       {:error, %Ecto.Changeset{}}
 
   """
+  @doc trace: ["SPEC-1858", "SPEC-1859"]
   @spec update_chunk(Chunk.t(), map()) :: {:ok, Chunk.t()} | {:error, Ecto.Changeset.t()}
   def update_chunk(%Chunk{} = chunk, attrs) do
     chunk

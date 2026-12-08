@@ -10,6 +10,7 @@ defmodule Mix.Tasks.Hooks.Install do
   This copies all hooks from priv/hooks/ to .git/hooks/ and makes
   them executable. Run once after cloning the repo.
   """
+  @moduledoc trace: ["SPEC-0135"]
 
   use Boundary, top_level?: true, deps: []
   use Mix.Task

@@ -130,6 +130,7 @@ defmodule Cake.Conversation do
   See `Cake.Conversation.Events` for event shapes emitted on the
   `"conversation:\#{id}"` topic.
   """
+  @moduledoc trace: ["SPEC-0038", "SPEC-0040", "SPEC-0041"]
 
   use Boundary,
     top_level?: true,
@@ -158,6 +159,7 @@ defmodule Cake.Conversation do
   @default_max_self_ask_iterations 5
   @default_max_ircot_iterations 5
 
+  @doc trace: ["SPEC-0466", "SPEC-1957"]
   @spec child_spec(map()) :: Supervisor.child_spec()
   def child_spec(opts) do
     %{
@@ -184,6 +186,7 @@ defmodule Cake.Conversation do
   instead of living for the node's lifetime. Without an owner the
   conversation runs until stopped explicitly.
   """
+  @doc trace: ["SPEC-0108", "SPEC-1942", "SPEC-1943"]
   @spec start_link(map()) :: GenServer.on_start()
   def start_link(opts) when is_map(opts) do
     with {:ok, _id} <- fetch_required(opts, :id),
@@ -197,6 +200,7 @@ defmodule Cake.Conversation do
   DynamicSupervisor. Takes the same opts as `start_link/1`, with the same
   pre-spawn validation of `:id` and `:gds`.
   """
+  @doc trace: ["SPEC-0056", "SPEC-0108", "SPEC-0435"]
   @spec start(map()) :: DynamicSupervisor.on_start_child()
   def start(opts) when is_map(opts) do
     with {:ok, _id} <- fetch_required(opts, :id),
@@ -277,6 +281,7 @@ defmodule Cake.Conversation do
   completes; an autoask during `:awaiting_selection` is an invalid
   transition and crashes the server.
   """
+  @doc trace: ["SPEC-0441", "SPEC-0447", "SPEC-0452"]
   @spec autoask(pid(), String.t()) :: :ok
   def autoask(pid, question), do: GenServer.cast(pid, {:autoask, question})
 
@@ -388,6 +393,7 @@ defmodule Cake.Conversation do
   `Cake.Conversation.Events`). Generation proceeds once `select_docs/2`
   supplies the ids of the chosen candidates. Only valid while `:idle`.
   """
+  @doc trace: ["SPEC-0442", "SPEC-0447", "SPEC-0530"]
   @spec manualask(pid(), String.t()) :: :ok
   def manualask(pid, question) do
     GenServer.call(pid, {:manualask, question})
@@ -409,6 +415,7 @@ defmodule Cake.Conversation do
   as a `{:response_ready, _}` broadcast, a generation failure as
   `{:error, reason}`, each followed by `{:state_change, :idle}`.
   """
+  @doc trace: ["SPEC-0443", "SPEC-0445", "SPEC-0459"]
   @spec select_docs(pid(), [String.t()]) ::
           :ok | {:error, {:unknown_candidate_ids, [String.t()]}}
   def select_docs(pid, candidate_ids) do
@@ -494,6 +501,7 @@ defmodule Cake.Conversation do
   # resolve_context/3; this stage only reuses cached results or runs the
   # plain single search.
   @doc false
+  @doc trace: ["SPEC-1978", "SPEC-1979", "SPEC-1980"]
   @spec resolve_search_results(String.t(), State.t()) ::
           {:ok, [Result.t()]}
           | {:error, String.t() | Cake.Search.Backend.search_error()}
@@ -586,6 +594,7 @@ defmodule Cake.Conversation do
   end
 
   @doc false
+  @doc trace: ["SPEC-1936", "SPEC-1937", "SPEC-1938"]
   @spec merge_decomposed_results([[Result.t()]]) :: [Result.t()]
   def merge_decomposed_results(groups) when is_list(groups) do
     groups
@@ -888,6 +897,7 @@ defmodule Cake.Conversation do
   # --- Stage 1a: apply_selection (manual mode) ---
 
   @doc false
+  @doc trace: ["SPEC-1932", "SPEC-1933", "SPEC-1934"]
   @spec apply_selection([Result.t()], [String.t()]) ::
           {:ok, [Cake.Prompt.indexed_chunk()]}
           | {:error, {:unknown_candidate_ids, [String.t()]}}
@@ -919,6 +929,7 @@ defmodule Cake.Conversation do
   # --- Stage 1b: select (auto mode) ---
 
   @doc false
+  @doc trace: ["SPEC-1982", "SPEC-1983", "SPEC-1984"]
   @spec select([Result.t()]) :: {:ok, [Cake.Prompt.indexed_chunk()]}
   def select(scored_results) when is_list(scored_results) do
     {indexed_chunks, _context_quality} = Cake.Prompt.prepare_context(scored_results)
@@ -928,6 +939,7 @@ defmodule Cake.Conversation do
   # --- Stage 2: prompt ---
 
   @doc false
+  @doc trace: ["SPEC-1985", "SPEC-1986"]
   @spec build_prompt([Cake.Prompt.indexed_chunk()], String.t(), [String.t()]) ::
           {:ok, [Cake.Prompt.message()]}
   def build_prompt(indexed_chunks, question, history) do
@@ -937,6 +949,7 @@ defmodule Cake.Conversation do
   # --- Stage 3: generate ---
 
   @doc false
+  @doc trace: ["SPEC-1987", "SPEC-1988"]
   @spec generate([Cake.Prompt.message()], State.t()) ::
           {:ok, String.t()} | {:error, Cake.Generation.error_reason()}
   def generate(messages, %State{} = s) do
@@ -949,6 +962,7 @@ defmodule Cake.Conversation do
   # --- Stage 4: process response (cite) ---
 
   @doc false
+  @doc trace: ["SPEC-1989"]
   @spec process_response(String.t(), [Cake.Prompt.indexed_chunk()], State.t()) ::
           {:ok, Cake.Responses.Result.t()}
   def process_response(response, indexed_chunks, %State{} = s) do

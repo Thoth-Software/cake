@@ -5,6 +5,7 @@ defmodule CakeWeb.Endpoint do
   request, loads the session from a signed cookie (`_cake_key`) and hands
   the request to `CakeWeb.Router`.
   """
+  @moduledoc trace: ["SPEC-0058", "SPEC-0059", "SPEC-0132"]
 
   use Phoenix.Endpoint, otp_app: :cake
 

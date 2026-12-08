@@ -16,6 +16,7 @@ defmodule Cake.Pipelines do
     * `count_failures/1`, `summarize_ingest/3`, `finalize_ingest/3`, and
       `handle_ingest_error/2` — honest run accounting.
   """
+  @moduledoc trace: ["SPEC-0031", "SPEC-0066", "SPEC-0122"]
 
   use Boundary, top_level?: true, deps: [Cake, Cake.Search], exports: [Context]
 
@@ -36,6 +37,7 @@ defmodule Cake.Pipelines do
     *which* run, so concurrent runs of the same source never count or
     sweep each other's failures.
     """
+    @moduledoc trace: ["SPEC-0123", "SPEC-0148", "SPEC-0239"]
 
     @typedoc "A run's identity and options; the moduledoc describes each field."
     @type t :: %__MODULE__{
@@ -77,6 +79,7 @@ defmodule Cake.Pipelines do
   5000 ms). Skipped entirely when `config :cake, :skip_search_backend` is
   true (the test helper sets it).
   """
+  @doc trace: ["SPEC-0066", "SPEC-0203", "SPEC-0237"]
   @spec add_to_search_backend(Enumerable.t(), String.t(), context()) :: Enumerable.t()
   def add_to_search_backend(docs_with_embeddings_stream, collection, %Context{} = ctx) do
     if skip_search_backend?() do
@@ -131,6 +134,7 @@ defmodule Cake.Pipelines do
   logged, and persisted as the row's `FailedIngest.step`, which each
   pipeline's `retry/4` dispatches on.
   """
+  @doc trace: ["SPEC-0235", "SPEC-0295", "SPEC-1292"]
   @spec detuple_with_logging(Enumerable.t(), String.t(), context()) :: Enumerable.t()
   def detuple_with_logging(stream_enumerable, step_name, %Context{} = ctx) do
     stream_enumerable
@@ -156,6 +160,7 @@ defmodule Cake.Pipelines do
   Use this from pipeline steps that handle errors manually instead of
   going through detuple_with_logging.
   """
+  @doc trace: ["SPEC-0236", "SPEC-0290", "SPEC-2319"]
   @spec log_and_persist_failure(context(), String.t(), term()) ::
           {:ok, Cake.FailedIngests.FailedIngest.t()} | {:error, Ecto.Changeset.t()}
   def log_and_persist_failure(%Context{} = ctx, step_name, reason) do
@@ -219,6 +224,7 @@ defmodule Cake.Pipelines do
 
   Returns {resolved_count, remaining_count}.
   """
+  @doc trace: ["SPEC-0143", "SPEC-0238", "SPEC-0240"]
   @spec sweep(context(), fun(), [{:max_sweeps, integer()}]) :: {integer(), integer()}
   def sweep(%Context{} = ctx, retry_fn, opts \\ []) do
     max_sweeps = Keyword.get(opts, :max_sweeps, 2)
@@ -265,6 +271,7 @@ defmodule Cake.Pipelines do
   inside a successful `with` chain; fatal failures short-circuit to
   `handle_ingest_error/2`.)
   """
+  @doc trace: ["SPEC-0240", "SPEC-0269", "SPEC-2308"]
   @spec count_failures(context()) :: non_neg_integer()
   def count_failures(%Context{run_id: run_id}) do
     run_id
@@ -288,6 +295,7 @@ defmodule Cake.Pipelines do
   asked for already holds, and an idempotent operation reports success
   when the desired end state holds, whether or not it did work to get there.
   """
+  @doc trace: ["SPEC-2304", "SPEC-2305", "SPEC-2306"]
   @spec summarize_ingest(String.t(), non_neg_integer(), non_neg_integer()) ::
           {:ok, ingest_summary()} | {:error, {:no_items_ingested, ingest_summary()}}
   def summarize_ingest(message, indexed, failed)
@@ -306,6 +314,7 @@ defmodule Cake.Pipelines do
   made it through, counts this run's item failures via `count_failures/1`,
   and builds the honest result via `summarize_ingest/3`.
   """
+  @doc trace: ["SPEC-0240", "SPEC-0333", "SPEC-2309"]
   @spec finalize_ingest(Enumerable.t(), context(), String.t()) ::
           {:ok, ingest_summary()} | {:error, {:no_items_ingested, ingest_summary()}}
   def finalize_ingest(indexed_stream, %Context{} = ctx, message) do
@@ -323,6 +332,7 @@ defmodule Cake.Pipelines do
   generates a fresh `run_id`, which is what scopes `count_failures/1`,
   `finalize_ingest/3` and `sweep/3` to this run.
   """
+  @doc trace: ["SPEC-2295", "SPEC-2296", "SPEC-2297"]
   @spec build_context(atom(), atom(), String.t() | {integer(), integer(), integer()}, keyword()) ::
           context()
   def build_context(behaviour_module, source_pipeline, version, opts \\ [])
@@ -363,6 +373,7 @@ defmodule Cake.Pipelines do
   never come here; they go through `detuple_with_logging/3` or
   `log_and_persist_failure/3` as the stream runs.
   """
+  @doc trace: ["SPEC-0322", "SPEC-0323", "SPEC-0324"]
   @spec handle_ingest_error({:error, any()} | {:error, atom(), any()}, context()) ::
           {:error, {atom(), any()}} | {:error, any()}
   def handle_ingest_error({:error, step, error}, ctx) when is_atom(step) do

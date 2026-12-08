@@ -26,6 +26,7 @@ defmodule Cake.Search.Result do
      `{index, result}` pair's index and the result's `retrieval_unit`. It
      does not read `prompt_index`.
   """
+  @moduledoc trace: ["SPEC-0035", "SPEC-0151", "SPEC-0152"]
 
   alias Cake.Search.Provenance
 
@@ -61,6 +62,7 @@ defmodule Cake.Search.Result do
   struct, `score` is the raw backend `_score`, `index` is the index name,
   and `provenance` is the shared `%Provenance{}` for this search call.
   """
+  @doc trace: ["SPEC-2619", "SPEC-2620"]
   @spec new_from_search(struct(), float() | nil, String.t(), Provenance.t()) :: t()
   def new_from_search(unit, score, index, %Provenance{} = provenance) do
     %__MODULE__{
@@ -76,6 +78,7 @@ defmodule Cake.Search.Result do
   Build a Result from an expanded neighbor (fetched from Postgres, not
   from the search backend). No backend score.
   """
+  @doc trace: ["SPEC-2621"]
   @spec new_from_expansion(struct(), String.t(), Provenance.t()) :: t()
   def new_from_expansion(unit, index, %Provenance{} = provenance) do
     %__MODULE__{

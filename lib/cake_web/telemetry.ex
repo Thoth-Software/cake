@@ -5,6 +5,7 @@ defmodule CakeWeb.Telemetry do
   `Cake.Repo` and VM metrics handed to the LiveDashboard at
   `/dev/dashboard`.
   """
+  @moduledoc trace: ["SPEC-0045", "SPEC-0132"]
 
   use Supervisor
   import Telemetry.Metrics

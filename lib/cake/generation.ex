@@ -28,6 +28,7 @@ defmodule Cake.Generation do
     - Rate-limit backoff: Conversation could implement exponential backoff
       on `{:error, {:rate_limited, _}}` instead of failing immediately.
   """
+  @moduledoc trace: ["SPEC-0001", "SPEC-0039", "SPEC-0070"]
 
   use Boundary, top_level?: true, deps: [Cake], exports: [OpenAI]
 

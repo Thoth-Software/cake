@@ -2,6 +2,7 @@ defmodule Cake.Documents.ParsedDocuments do
   @moduledoc """
   The ParsedDocuments context.
   """
+  @moduledoc trace: ["SPEC-0219"]
 
   import Ecto.Query, warn: false
 
@@ -11,6 +12,7 @@ defmodule Cake.Documents.ParsedDocuments do
   @doc """
   Returns the list of parsed documents.
   """
+  @doc trace: ["SPEC-2271"]
   @spec list_parsed_documents() :: [ParsedDocument.t()]
   def list_parsed_documents do
     Repo.all(ParsedDocument)
@@ -19,6 +21,7 @@ defmodule Cake.Documents.ParsedDocuments do
   @doc """
   Updates a parsed document.
   """
+  @doc trace: ["SPEC-0299", "SPEC-0302", "SPEC-2117"]
   @spec update_parsed_document(ParsedDocument.t(), map()) ::
           {:ok, ParsedDocument.t()} | {:error, Ecto.Changeset.t()}
   def update_parsed_document(%ParsedDocument{} = parsed_document, attrs) do
@@ -38,6 +41,7 @@ defmodule Cake.Documents.ParsedDocuments do
   parse stage emits bare attrs, and the pipeline persists them one at a
   time.
   """
+  @doc trace: ["SPEC-2116"]
   @spec create_parsed_docs!({:ok, [map()]}) :: Enumerable.t()
   def create_parsed_docs!({:ok, parsed_docs_list}) do
     Cake.TaskSupervisor
@@ -62,6 +66,7 @@ defmodule Cake.Documents.ParsedDocuments do
   Query logging is off: this runs once per function clause the parse stage
   emits.
   """
+  @doc trace: ["SPEC-0030", "SPEC-0216", "SPEC-0217"]
   @spec create_parsed_doc!(map()) :: ParsedDocument.t()
   def create_parsed_doc!(attrs) do
     %ParsedDocument{}
@@ -83,6 +88,7 @@ defmodule Cake.Documents.ParsedDocuments do
   @doc """
   Returns true if a parsed document with the given natural key already exists.
   """
+  @doc trace: ["SPEC-0219", "SPEC-2280", "SPEC-2281"]
   @spec parsed_doc_exists?(String.t(), String.t(), String.t(), String.t()) :: boolean()
   def parsed_doc_exists?(source, version, package, title) do
     ParsedDocument.base_query()
@@ -116,6 +122,7 @@ defmodule Cake.Documents.ParsedDocuments do
   Used by the `Cake.GDS` `load_from_hits/1` callback on `ParsedDocument`.
   Preserves hit order so downstream ranking is respected.
   """
+  @doc trace: ["SPEC-2110", "SPEC-2568"]
   @spec load_from_hits([Cake.Search.Hit.t()]) :: [ParsedDocument.t()]
   def load_from_hits(hits) when is_list(hits) do
     ids = Enum.map(hits, fn hit -> hit.id end)

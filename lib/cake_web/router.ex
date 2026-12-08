@@ -18,6 +18,7 @@ defmodule CakeWeb.Router do
   `/dev/dashboard` and `/dev/mailbox` are routed only where `:dev_routes`
   is set, as `config/dev.exs` does.
   """
+  @moduledoc trace: ["SPEC-0042", "SPEC-0190", "SPEC-0625"]
 
   use CakeWeb, :router
 

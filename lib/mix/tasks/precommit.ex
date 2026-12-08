@@ -21,6 +21,7 @@ defmodule Mix.Tasks.Precommit do
 
   The first failing step stops the chain and the task exits non-zero.
   """
+  @moduledoc trace: ["SPEC-0080", "SPEC-0135"]
 
   use Boundary, top_level?: true, deps: []
   use Mix.Task
@@ -48,6 +49,7 @@ defmodule Mix.Tasks.Precommit do
   end
 
   @doc "The gate chain, in order."
+  @doc trace: ["SPEC-3111"]
   @spec steps() :: [step()]
   def steps, do: @steps
 
@@ -57,6 +59,7 @@ defmodule Mix.Tasks.Precommit do
   Returns `:ok` when every step exits 0, else `{:error, {step, status}}` for
   the step that failed.
   """
+  @doc trace: ["SPEC-3112", "SPEC-3113", "SPEC-3114"]
   @spec run_steps([step()], runner()) :: :ok | {:error, {step(), non_neg_integer()}}
   def run_steps(steps, runner) when is_list(steps) and is_function(runner, 2) do
     Enum.reduce_while(steps, :ok, fn {env, argv} = step, :ok ->
@@ -70,6 +73,7 @@ defmodule Mix.Tasks.Precommit do
   end
 
   @doc "Like `run_steps/2`, but raises `Mix.Error` naming the failing step."
+  @doc trace: ["SPEC-3116"]
   @spec run_steps!([step()], runner()) :: :ok
   def run_steps!(steps, runner) when is_list(steps) and is_function(runner, 2) do
     case run_steps(steps, runner) do

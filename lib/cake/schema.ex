@@ -3,9 +3,11 @@ defmodule Cake.Schema do
   Enforces the use of UUIDs for primary keys and relationships.
   Provides shared changeset helpers for all Cake schemas.
   """
+  @moduledoc trace: ["SPEC-0026", "SPEC-0117", "SPEC-0137"]
 
   import Ecto.Changeset
 
+  @doc trace: ["SPEC-0137", "SPEC-0274", "SPEC-0287"]
   defmacro __using__(_opts \\ []) do
     quote do
       use Ecto.Schema
@@ -34,6 +36,7 @@ defmodule Cake.Schema do
   field-type check generic: a schema with no `:string` fields — e.g. one whose
   only field is `{:array, :string}` — gets a no-op instead of provably-dead code.
   """
+  @doc trace: ["SPEC-0329"]
   @spec sanitize_text_fields(Ecto.Changeset.t(), module()) :: Ecto.Changeset.t()
   def sanitize_text_fields(changeset, module) do
     string_fields =

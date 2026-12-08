@@ -8,6 +8,7 @@ defmodule CakeWeb.AdminLive do
   the same guard (`CakeWeb.UserAuth.require_admin/2` on the request,
   `on_mount :ensure_admin` on the mount).
   """
+  @moduledoc trace: ["SPEC-0604", "SPEC-0605", "SPEC-0847"]
 
   use CakeWeb, :live_view
 

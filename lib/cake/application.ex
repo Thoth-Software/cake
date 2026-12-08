@@ -2,6 +2,7 @@ defmodule Cake.Application do
   # See https://hexdocs.pm/elixir/Application.html
   # for more information on OTP Applications
   @moduledoc false
+  @moduledoc trace: ["SPEC-0043", "SPEC-0044", "SPEC-0134"]
 
   use Boundary, top_level?: true, deps: [Cake, CakeWeb, Cake.Search]
   use Application

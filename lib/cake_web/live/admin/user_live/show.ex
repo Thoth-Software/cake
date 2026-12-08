@@ -21,6 +21,7 @@ defmodule CakeWeb.Admin.UserLive.Show do
   is there all the same, since whether a login is the last one is decided
   when it is asked; the refusal is a notice, as for the admin's own.
   """
+  @moduledoc trace: ["SPEC-0612", "SPEC-0613", "SPEC-0614"]
 
   use CakeWeb, :live_view
 

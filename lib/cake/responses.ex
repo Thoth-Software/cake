@@ -19,6 +19,7 @@ defmodule Cake.Responses do
   LLM transport lives in `Cake.Generation` — this module does no HTTP
   and knows nothing about providers.
   """
+  @moduledoc trace: ["SPEC-0039", "SPEC-0071", "SPEC-0127"]
 
   @behaviour Cake.Responses.Behaviour
 
@@ -28,6 +29,7 @@ defmodule Cake.Responses do
   alias Cake.Citations
   alias Cake.Responses.Result
 
+  @doc trace: ["SPEC-0175", "SPEC-0183", "SPEC-0536"]
   @impl Cake.Responses.Behaviour
   @spec process(String.t(), Cake.Responses.Behaviour.indexed_chunks(), keyword()) :: Result.t()
   def process(raw_text, indexed_chunks, opts \\ []) do
@@ -48,6 +50,7 @@ defmodule Cake.Responses do
   stages, and the map
   `Cake.Citations.extract/2` resolves `[N]` markers against.
   """
+  @doc trace: ["SPEC-0183", "SPEC-1122", "SPEC-1912"]
   @spec build_citation_map(Cake.Responses.Behaviour.indexed_chunks()) :: map()
   def build_citation_map(indexed_chunks) do
     Map.new(indexed_chunks, fn {idx, %Cake.Search.Result{retrieval_unit: unit}} ->

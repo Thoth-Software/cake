@@ -31,6 +31,7 @@ defmodule Cake.Search.HTTPClient do
   beside it:
   `{Cake.Search.HTTPClient, adapter: Snap.HTTPClient.Adapters.Finch, pool_size: 5}`.
   """
+  @moduledoc trace: ["SPEC-0342", "SPEC-0384", "SPEC-0390"]
 
   @behaviour Snap.HTTPClient
 
@@ -49,6 +50,7 @@ defmodule Cake.Search.HTTPClient do
   whatever `:http_client_adapter` names (the Finch adapter does so on every
   request, for `:accept_encoding`), so nesting them would hide them.
   """
+  @doc trace: ["SPEC-0390"]
   @spec wrap(keyword()) :: keyword()
   def wrap(config) when is_list(config) do
     case Keyword.get(config, :http_client_adapter, @default_adapter) do

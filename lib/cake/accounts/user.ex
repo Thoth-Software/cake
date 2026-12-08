@@ -19,6 +19,7 @@ defmodule Cake.Accounts.User do
   is where they are used, so that the rule about the last admin is applied
   in one place.
   """
+  @moduledoc trace: ["SPEC-0144", "SPEC-0145", "SPEC-0146"]
 
   use Cake.Schema
   import Ecto.Changeset
@@ -103,6 +104,7 @@ defmodule Cake.Accounts.User do
       whatever its letter case. Set it to `false` for the same reason as
       `:validate_email`: it queries the database. Defaults to `true`.
   """
+  @doc trace: ["SPEC-1515", "SPEC-1549", "SPEC-1595"]
   @spec registration_changeset(t(), map(), keyword()) :: Ecto.Changeset.t()
   def registration_changeset(user, attrs, opts \\ []) do
     user
@@ -127,6 +129,7 @@ defmodule Cake.Accounts.User do
   what makes a blank role blank: `cast/4` replaces an empty value with the
   field's default.
   """
+  @doc trace: ["SPEC-0617", "SPEC-0673", "SPEC-1652"]
   @spec creation_changeset(t(), map(), keyword()) :: Ecto.Changeset.t()
   def creation_changeset(user, attrs, opts \\ []) do
     user
@@ -142,6 +145,7 @@ defmodule Cake.Accounts.User do
   It only says whether the role is one a user can have. Whether this user may
   lose the role they hold is `Cake.Accounts.update_user_role/2`'s to decide.
   """
+  @doc trace: ["SPEC-0726", "SPEC-0782"]
   @spec role_changeset(t(), map()) :: Ecto.Changeset.t()
   def role_changeset(user, attrs) do
     user
@@ -167,6 +171,7 @@ defmodule Cake.Accounts.User do
     * `:validate_username` and `:validate_email` - as in
       `registration_changeset/3`. Both default to `true`.
   """
+  @doc trace: ["SPEC-0618", "SPEC-0726", "SPEC-1650"]
   @spec update_changeset(t(), map(), keyword()) :: Ecto.Changeset.t()
   def update_changeset(user, attrs, opts \\ []) do
     user
@@ -270,6 +275,7 @@ defmodule Cake.Accounts.User do
 
   It requires the email to change otherwise an error is added.
   """
+  @doc trace: ["SPEC-1597", "SPEC-1598", "SPEC-1599"]
   @spec email_changeset(t(), map(), keyword()) :: Ecto.Changeset.t()
   def email_changeset(user, attrs, opts \\ []) do
     changeset =
@@ -296,6 +302,7 @@ defmodule Cake.Accounts.User do
       validations on a LiveView form), this option can be set to `false`.
       Defaults to `true`.
   """
+  @doc trace: ["SPEC-0619", "SPEC-0820", "SPEC-1609"]
   @spec password_changeset(%__MODULE__{}, map(), keyword()) :: Ecto.Changeset.t()
   def password_changeset(user, attrs, opts \\ []) do
     user
@@ -307,6 +314,7 @@ defmodule Cake.Accounts.User do
   @doc """
   Confirms the account by setting `confirmed_at`.
   """
+  @doc trace: ["SPEC-0613", "SPEC-0617", "SPEC-0673"]
   @spec confirm_changeset(%__MODULE__{} | Ecto.Changeset.t()) :: Ecto.Changeset.t()
   def confirm_changeset(user) do
     now = DateTime.truncate(DateTime.utc_now(), :second)
@@ -319,6 +327,7 @@ defmodule Cake.Accounts.User do
   If there is no user or the user doesn't have a password, we call
   `Bcrypt.no_user_verify/0` to avoid timing attacks.
   """
+  @doc trace: ["SPEC-1538", "SPEC-1539", "SPEC-1541"]
   @spec valid_password?(%__MODULE__{} | any(), String.t() | any()) :: boolean()
   def valid_password?(%Cake.Accounts.User{hashed_password: hashed_password}, password)
       when is_binary(hashed_password) and byte_size(password) > 0 do
@@ -333,6 +342,7 @@ defmodule Cake.Accounts.User do
   @doc """
   Validates the current password otherwise adds an error to the changeset.
   """
+  @doc trace: ["SPEC-1598", "SPEC-1599", "SPEC-1611"]
   @spec validate_current_password(Ecto.Changeset.t(), String.t()) :: Ecto.Changeset.t()
   def validate_current_password(changeset, password) do
     changeset = cast(changeset, %{current_password: password}, [:current_password])

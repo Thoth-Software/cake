@@ -28,6 +28,7 @@ defmodule CakeWeb.UserSettingsLive do
   opened as its user is deleted, is refused as a token it does not accept
   is.
   """
+  @moduledoc trace: ["SPEC-0631", "SPEC-0634", "SPEC-0635"]
 
   use CakeWeb, :live_view
 

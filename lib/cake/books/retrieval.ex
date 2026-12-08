@@ -8,6 +8,7 @@ defmodule Cake.Books.Retrieval do
   out of the `Cake.Books` CRUD context because this is bespoke retrieval logic
   (ordered hydration, range merging), not generic record management.
   """
+  @moduledoc trace: ["SPEC-0001", "SPEC-0105", "SPEC-0139"]
 
   import Ecto.Query, warn: false
 
@@ -19,6 +20,7 @@ defmodule Cake.Books.Retrieval do
   Fetches Chunk records for a list of search hits, with `parsed_book`
   preloaded. Returns chunks in the same order as the hits.
   """
+  @doc trace: ["SPEC-0230", "SPEC-1685"]
   @spec chunks_for_hits([Hit.t()]) :: [Chunk.t()]
   def chunks_for_hits(hits) when is_list(hits) do
     ids = Enum.map(hits, fn hit -> hit.id end)
@@ -62,6 +64,7 @@ defmodule Cake.Books.Retrieval do
       expanded = Cake.Books.Retrieval.expand_with_neighbors(chunks, 2)
 
   """
+  @doc trace: ["SPEC-0230", "SPEC-0231", "SPEC-0232"]
   @spec expand_with_neighbors([Chunk.t()], non_neg_integer()) :: [Chunk.t()]
   def expand_with_neighbors(chunks, offset)
       when is_list(chunks) and is_integer(offset) and offset >= 0 do

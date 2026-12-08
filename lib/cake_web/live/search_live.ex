@@ -16,6 +16,7 @@ defmodule CakeWeb.SearchLive do
   `notice/1` with a generic message (the reason is only logged), and one that
   finished and found nothing an `empty_state/1` naming the query.
   """
+  @moduledoc trace: ["SPEC-0191", "SPEC-0193", "SPEC-0357"]
 
   use CakeWeb, :live_view
 

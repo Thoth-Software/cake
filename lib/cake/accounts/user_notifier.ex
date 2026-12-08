@@ -3,6 +3,7 @@ defmodule Cake.Accounts.UserNotifier do
   Builds and delivers the transactional account emails (confirmation
   instructions, password reset, and email-update instructions) via `Cake.Mailer`.
   """
+  @moduledoc trace: ["SPEC-1604", "SPEC-1621", "SPEC-1625"]
 
   import Swoosh.Email
 
@@ -25,6 +26,7 @@ defmodule Cake.Accounts.UserNotifier do
   @doc """
   Deliver instructions to confirm account.
   """
+  @doc trace: ["SPEC-1621"]
   @spec deliver_confirmation_instructions(%Cake.Accounts.User{}, String.t()) ::
           {:ok, Swoosh.Email.t()}
   def deliver_confirmation_instructions(user, url) do
@@ -47,6 +49,7 @@ defmodule Cake.Accounts.UserNotifier do
   @doc """
   Deliver instructions to reset a user password.
   """
+  @doc trace: ["SPEC-1625"]
   @spec deliver_reset_password_instructions(%Cake.Accounts.User{}, String.t()) ::
           {:ok, Swoosh.Email.t()}
   def deliver_reset_password_instructions(user, url) do
@@ -69,6 +72,7 @@ defmodule Cake.Accounts.UserNotifier do
   @doc """
   Deliver instructions to update a user email.
   """
+  @doc trace: ["SPEC-1604"]
   @spec deliver_update_email_instructions(%Cake.Accounts.User{}, String.t()) ::
           {:ok, Swoosh.Email.t()}
   def deliver_update_email_instructions(user, url) do

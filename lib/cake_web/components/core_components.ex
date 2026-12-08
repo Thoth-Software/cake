@@ -26,6 +26,7 @@ defmodule CakeWeb.CoreComponents do
       and `<.form>`, are defined there.
 
   """
+  @moduledoc trace: ["SPEC-0708", "SPEC-0709", "SPEC-0710"]
   use Phoenix.Component
   use Gettext, backend: CakeWeb.Gettext
 
@@ -46,6 +47,7 @@ defmodule CakeWeb.CoreComponents do
         Welcome Back!
       </.flash>
   """
+  @doc trace: ["SPEC-0708", "SPEC-0711", "SPEC-0914"]
   attr :id, :string, doc: "the optional id of flash container"
   attr :flash, :map, default: %{}, doc: "the map of flash messages to display"
   attr :title, :string, default: nil
@@ -96,6 +98,7 @@ defmodule CakeWeb.CoreComponents do
       <.button phx-click="go" variant="primary">Send!</.button>
       <.button navigate={~p"/"}>Home</.button>
   """
+  @doc trace: ["SPEC-0708", "SPEC-0906", "SPEC-0928"]
   attr :rest, :global, include: ~w(href navigate patch method download name value disabled)
   attr :class, :any
   attr :variant, :string, values: ~w(primary)
@@ -165,6 +168,7 @@ defmodule CakeWeb.CoreComponents do
   For more information on what kind of data can be passed to `options` see
   [`options_for_select`](https://phoenix-html.hexdocs.pm/Phoenix.HTML.Form.html#options_for_select/2).
   """
+  @doc trace: ["SPEC-0708"]
   attr :id, :any, default: nil
   attr :name, :any
   attr :label, :string, default: nil
@@ -318,6 +322,7 @@ defmodule CakeWeb.CoreComponents do
   @doc """
   Renders a header with title.
   """
+  @doc trace: ["SPEC-0652", "SPEC-0708", "SPEC-0711"]
   # Not in the generator's file: the 1.7 header took a class (#374). The
   # auth pages passed one to centre theirs until #377; no page does now.
   attr :class, :any, default: nil
@@ -359,6 +364,7 @@ defmodule CakeWeb.CoreComponents do
 
       <:col :let={user} label="Created" class="hidden sm:table-cell">{user.inserted_at}</:col>
   """
+  @doc trace: ["SPEC-0708", "SPEC-0711", "SPEC-0908"]
   attr :id, :string, required: true
   attr :rows, :list, required: true
   attr :row_id, :any, default: nil, doc: "the function for generating the row id"
@@ -424,6 +430,7 @@ defmodule CakeWeb.CoreComponents do
         <:item title="Views">{@post.views}</:item>
       </.list>
   """
+  @doc trace: ["SPEC-0708", "SPEC-0908"]
   slot :item, required: true do
     attr :title, :string, required: true
   end
@@ -455,6 +462,7 @@ defmodule CakeWeb.CoreComponents do
 
       <.status_badge status={@parsed_book.embedding_status} />
   """
+  @doc trace: ["SPEC-0710", "SPEC-0920", "SPEC-0921"]
   attr :id, :string, default: nil
   attr :status, :atom, required: true, values: [:pending, :processing, :completed, :failed]
 
@@ -495,6 +503,7 @@ defmodule CakeWeb.CoreComponents do
         <:action><.link navigate={~p"/upload"} class="link link-primary">Upload a document</.link></:action>
       </.empty_state>
   """
+  @doc trace: ["SPEC-0710", "SPEC-0849", "SPEC-0925"]
   attr :id, :string, default: nil
   attr :icon, :string, default: "hero-inbox", doc: "a Heroicon name, as `icon/1` takes"
 
@@ -528,6 +537,7 @@ defmodule CakeWeb.CoreComponents do
 
       <.working :if={@loading} id="search-loading">Searching...</.working>
   """
+  @doc trace: ["SPEC-0710", "SPEC-0848", "SPEC-2690"]
   attr :id, :string, default: nil
 
   slot :inner_block, required: true, doc: "what is under way"
@@ -573,6 +583,7 @@ defmodule CakeWeb.CoreComponents do
 
       <.notice id="answer-warning" kind={:warning} role="note">...</.notice>
   """
+  @doc trace: ["SPEC-0710", "SPEC-0850", "SPEC-0912"]
   attr :id, :string, default: nil
   attr :kind, :atom, values: [:info, :success, :warning, :error], default: :info
   attr :title, :string, default: nil
@@ -630,6 +641,7 @@ defmodule CakeWeb.CoreComponents do
       <.icon name="hero-x-mark" />
       <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
   """
+  @doc trace: ["SPEC-0708", "SPEC-0922"]
   attr :name, :string, required: true
   attr :class, :any, default: "size-4"
 
@@ -642,6 +654,7 @@ defmodule CakeWeb.CoreComponents do
 
   ## JS Commands
 
+  @doc trace: ["SPEC-0708"]
   @spec show(Phoenix.LiveView.JS.t(), String.t()) :: Phoenix.LiveView.JS.t()
   def show(js \\ %JS{}, selector) do
     JS.show(js,
@@ -654,6 +667,7 @@ defmodule CakeWeb.CoreComponents do
     )
   end
 
+  @doc trace: ["SPEC-0708"]
   @spec hide(Phoenix.LiveView.JS.t(), String.t()) :: Phoenix.LiveView.JS.t()
   def hide(js \\ %JS{}, selector) do
     JS.hide(js,
@@ -668,6 +682,7 @@ defmodule CakeWeb.CoreComponents do
   @doc """
   Translates an error message using gettext.
   """
+  @doc trace: ["SPEC-0708"]
   @spec translate_error({String.t(), keyword()}) :: String.t()
   def translate_error({msg, opts}) do
     # When using gettext, we typically pass the strings we want
@@ -690,6 +705,7 @@ defmodule CakeWeb.CoreComponents do
   @doc """
   Translates the errors for a field from a keyword list of errors.
   """
+  @doc trace: ["SPEC-0708"]
   @spec translate_errors(keyword(), atom()) :: [String.t()]
   def translate_errors(errors, field) when is_list(errors) do
     for {^field, {msg, opts}} <- errors, do: translate_error({msg, opts})

@@ -7,6 +7,7 @@ defmodule CakeWeb.UserForgotPasswordLive do
   not, and whatever the delivery returns, the page answers with the same
   flash and a redirect to `/`.
   """
+  @moduledoc trace: ["SPEC-0665", "SPEC-0666", "SPEC-0686"]
 
   use CakeWeb, :live_view
 

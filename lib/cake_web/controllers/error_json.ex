@@ -4,6 +4,7 @@ defmodule CakeWeb.ErrorJSON do
 
   See config/config.exs.
   """
+  @moduledoc trace: ["SPEC-0705"]
 
   # If you want to customize a particular status code,
   # you may add your own clauses, such as:

@@ -16,6 +16,7 @@ defmodule CakeWeb do
   below. Instead, define additional modules and import
   those modules here.
   """
+  @moduledoc trace: ["SPEC-0002", "SPEC-0003", "SPEC-0041"]
 
   use Boundary,
     deps: [
@@ -29,6 +30,7 @@ defmodule CakeWeb do
     ],
     exports: [Endpoint, Telemetry]
 
+  @doc trace: ["SPEC-0074"]
   @spec static_paths() :: [String.t()]
   def static_paths, do: ~w(assets fonts images robots.txt)
 
