@@ -1,6 +1,8 @@
 defmodule Mix.Tasks.Cake.TraceTest do
   use ExUnit.Case, async: true
 
+  alias Cake.TraceFixtures.BadCallbackExemption
+  alias Cake.TraceFixtures.Protocol
   alias Cake.TraceFixtures.Traced
   alias Cake.TraceFixtures.Untraced
   alias Mix.Tasks.Cake.Trace
@@ -130,6 +132,28 @@ defmodule Mix.Tasks.Cake.TraceTest do
 
     test "does not exempt the callback of a behaviour defined in Cake itself" do
       assert verdicts([Untraced])[{Untraced, :handle, 1}] == {:fail, [:untraced]}
+    end
+
+    test "treats a function a protocol declares as written in source, though Elixir marks it generated" do
+      verdicts = verdicts([Protocol])
+
+      assert verdicts[{Protocol, :traced, 1}] == :traced
+      assert verdicts[{Protocol, :untraced, 1}] == {:fail, [:untraced]}
+      assert verdicts[{Protocol, :impl_for, 1}] == {:exempt, :generated}
+    end
+
+    test "fails an operator, and a function defined with call syntax, written in source with no trace" do
+      verdicts = verdicts([Untraced])
+
+      assert verdicts[{Untraced, :<~>, 2}] == {:fail, [:untraced]}
+      assert verdicts[{Untraced, :call_syntax, 0}] == {:fail, [:untraced]}
+    end
+
+    test "fails an exemption outside the approved ones on a framework callback too" do
+      verdicts = verdicts([BadCallbackExemption])
+
+      assert verdicts[{BadCallbackExemption, :init, 1}] == {:fail, [{:bad_exemption, :because}]}
+      assert verdicts[{BadCallbackExemption, :call, 2}] == {:exempt, :framework_callback}
     end
 
     test "fails a hand-written protocol implementation with no module trace, and exempts its callback" do

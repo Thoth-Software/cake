@@ -114,6 +114,50 @@ defmodule Cake.TraceFixtures.Untraced do
   @impl Cake.TraceFixtures.Behaviour
   @spec handle(term()) :: :ok
   def handle(_term), do: :ok
+
+  @doc "An operator written in source, with no trace."
+  @spec term <~> term :: {term, term} when term: term()
+  def left <~> right, do: {left, right}
+
+  @doc "Defined with call syntax, written in source, with no trace."
+  @spec call_syntax() :: :ok
+  def(call_syntax(), do: :ok)
+end
+
+defmodule Cake.TraceFixtures.BadCallbackExemption do
+  @moduledoc """
+  A framework callback is exempt by rule, but a `trace_exempt` reason on it
+  is still checked: an unapproved one fails.
+  """
+  @moduledoc trace: ["SPEC-0001"]
+
+  @behaviour Plug
+
+  @impl Plug
+  @doc trace_exempt: :because
+  @spec init(term()) :: term()
+  def init(opts), do: opts
+
+  @impl Plug
+  @spec call(Plug.Conn.t(), term()) :: Plug.Conn.t()
+  def call(conn, _opts), do: conn
+end
+
+defprotocol Cake.TraceFixtures.Protocol do
+  @moduledoc """
+  A protocol of Cake's own: the functions it declares are written in source,
+  though Elixir marks them generated, so each needs a trace.
+  """
+  @moduledoc trace: ["SPEC-0001"]
+
+  @doc "Declared in source, traced."
+  @doc trace: ["SPEC-0001"]
+  @spec traced(t()) :: :ok
+  def traced(value)
+
+  @doc "Declared in source, with no trace."
+  @spec untraced(t()) :: :ok
+  def untraced(value)
 end
 
 defimpl String.Chars, for: Cake.TraceFixtures.Untraced do
