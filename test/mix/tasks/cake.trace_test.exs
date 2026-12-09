@@ -47,6 +47,14 @@ defmodule Mix.Tasks.Cake.TraceTest do
                {:error, {:unknown_status, "SPEC-0001", "draft"}}
     end
 
+    test "rejects a blank status, and one with punctuation, rather than skipping the row" do
+      assert Trace.parse_fragments("| SPEC-0001 |  | `a:1` | one |\n") ==
+               {:error, {:unknown_status, "SPEC-0001", ""}}
+
+      assert Trace.parse_fragments("| SPEC-0001 | current. | `a:1` | one |\n") ==
+               {:error, {:unknown_status, "SPEC-0001", "current."}}
+    end
+
     test "parses the repository's own register, where SPEC-1327 is rejected" do
       assert {:ok, fragments} = Trace.parse_fragments(File.read!("docs/spec/fragments.md"))
       assert fragments["SPEC-0001"] == :current
@@ -223,6 +231,30 @@ defmodule Mix.Tasks.Cake.TraceTest do
       assert Trace.check_quotes(register, root).failures == [{"SPEC-0001", :no_anchor}]
     end
 
+    test "fails a row too short to have a source and a quote, rather than crashing", %{
+      tmp_dir: root
+    } do
+      register = "| SPEC-0001 | current | constraint |\n"
+
+      assert Trace.check_quotes(register, root).failures == [{"SPEC-0001", :no_anchor}]
+    end
+
+    test "fails an empty quote, and one of only whitespace, which every file would contain", %{
+      tmp_dir: root
+    } do
+      write!(root, "a.md", "some text\n")
+
+      register = """
+      | SPEC-0001 | current | constraint |  | `a.md:1` |  |
+      | SPEC-0002 | planned | constraint |  | `a.md:1` |  \t  | note |
+      """
+
+      assert Trace.check_quotes(register, root).failures == [
+               {"SPEC-0001", {:empty_quote, "a.md"}},
+               {"SPEC-0002", {:empty_quote, "a.md"}}
+             ]
+    end
+
     test "skips retired and rejected fragments, whose sources no longer say it", %{tmp_dir: root} do
       register = """
       | SPEC-0001 | retired | constraint |  | `gone.md:1` | anything |
@@ -246,15 +278,17 @@ defmodule Mix.Tasks.Cake.TraceTest do
           failures: [
             {"SPEC-0001", {:quote_not_found, "a.md"}},
             {"SPEC-0002", {:no_source, "gone.md"}},
-            {"SPEC-0003", :no_anchor}
+            {"SPEC-0003", :no_anchor},
+            {"SPEC-0004", {:empty_quote, "b.md"}}
           ],
-          unchecked: ["SPEC-0004"]
+          unchecked: ["SPEC-0005"]
         })
 
       assert output =~ "| SPEC-0001 | `a.md` | quote not found in the file |"
       assert output =~ "| SPEC-0002 | `gone.md` | no such file |"
       assert output =~ "| SPEC-0003 | - | no source file in backquotes |"
-      assert output =~ "Quotes: 3 not found at their source, 1 not checked (PDF source)"
+      assert output =~ "| SPEC-0004 | `b.md` | empty quote |"
+      assert output =~ "Quotes: 4 not found at their source, 1 not checked (PDF source)"
     end
 
     test "prints only the counts when every quote is found" do

@@ -76,4 +76,31 @@ defmodule Mix.Tasks.Cake.TraceRunTest do
       end
     end
   end
+
+  describe "lib_modules/2" do
+    test "keeps a module whose source is under the directory even when it was compiled without docs, so check/2 can fail it",
+         %{tmp_dir: root} do
+      lib = Path.join(root, "lib")
+      docs = Code.get_compiler_option(:docs)
+      Code.put_compiler_option(:docs, false)
+
+      [{no_docs, _}] =
+        try do
+          Code.compile_string(
+            "defmodule Cake.TraceFixtures.NoDocs do\n  def f, do: 1\nend\n",
+            Path.join(lib, "no_docs.ex")
+          )
+        after
+          Code.put_compiler_option(:docs, docs)
+        end
+
+      on_exit(fn ->
+        :code.purge(no_docs)
+        :code.delete(no_docs)
+      end)
+
+      assert Trace.lib_modules([no_docs, Traced], lib) == [no_docs]
+      assert Trace.check([no_docs], %{}) == [{no_docs, {:fail, [:no_docs]}}]
+    end
+  end
 end
