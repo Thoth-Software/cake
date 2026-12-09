@@ -46,7 +46,7 @@ defmodule Mix.Tasks.Cake.Trace do
   use Mix.Task
 
   @register "docs/spec/fragments.md"
-  @row ~r/^\| (SPEC-\d{4}) \| (\w+) \|/m
+  @row ~r/^\| (SPEC-\d{4}) \| ([^|\n]*?) *\|/m
   @id ~r/\ASPEC-\d{4}\z/
   @anchor ~r/\A`([^`:]+)(?::\d+(?:-\d+)?)?`\z/
   @statuses %{
@@ -95,12 +95,14 @@ defmodule Mix.Tasks.Cake.Trace do
 
   @typedoc """
   Why a fragment's quote was not found at its source: the row's source cell
-  is not a file in backquotes, the file does not exist, or the file does not
-  contain the quote.
+  is not a file in backquotes (or the row is too short to have one), the
+  file does not exist, the quote is empty, or the file does not contain the
+  quote.
   """
   @type quote_problem ::
           :no_anchor
           | {:no_source, Path.t()}
+          | {:empty_quote, Path.t()}
           | {:quote_not_found, Path.t()}
 
   @typedoc "The quote check's result: the failing fragments, and the IDs it could not check (PDF sources)."
@@ -114,7 +116,7 @@ defmodule Mix.Tasks.Cake.Trace do
   def run(args) do
     {_opts, _rest} = OptionParser.parse!(args, strict: [])
     Mix.Task.run("compile")
-    run_check!(@register, File.cwd!(), lib_modules())
+    run_check!(@register, File.cwd!(), lib_modules(cake_modules(), Path.expand("lib")))
   end
 
   @doc """
@@ -156,7 +158,7 @@ defmodule Mix.Tasks.Cake.Trace do
   and `{:error, {:unknown_status, id, status}}` for a status other than
   current, planned, retired and rejected.
   """
-  @doc trace: ["SPEC-3125", "SPEC-3126", "SPEC-3131"]
+  @doc trace: ["SPEC-3125", "SPEC-3126", "SPEC-3131", "SPEC-3190"]
   @spec parse_fragments(String.t()) ::
           {:ok, fragments()}
           | {:error, {:duplicate_ids, [String.t()]} | {:unknown_status, String.t(), String.t()}}
@@ -231,13 +233,14 @@ defmodule Mix.Tasks.Cake.Trace do
   and `\\|` in the quote read as `|`. The line number is where the quote
   was when the fragment was registered, a hint for the reader; the check
   does not read it, so an edit that only moves the quote needs no change
-  to the register.
+  to the register. An empty quote fails, since every file contains it, and
+  so does a row too short to have a source and a quote.
 
   Retired and rejected fragments are skipped, because their sources no
   longer say what they quote. A fragment whose source is a PDF is listed as
   unchecked: the check reads text files and does not run `pdftotext`.
   """
-  @doc trace: ["SPEC-3178", "SPEC-3179", "SPEC-3181", "SPEC-3182"]
+  @doc trace: ["SPEC-3178", "SPEC-3179", "SPEC-3181", "SPEC-3182", "SPEC-3191", "SPEC-3192"]
   @spec check_quotes(String.t(), Path.t()) :: quote_report()
   def check_quotes(text, root) when is_binary(text) and is_binary(root) do
     {failures, unchecked, _cache} =
@@ -308,13 +311,18 @@ defmodule Mix.Tasks.Cake.Trace do
     end
   end
 
-  # The row's ID and its anchor: the cited path and the quote.
+  # The row's ID and its anchor: the cited path and the quote. A row too
+  # short to have both has no anchor.
   defp parse_row(line) do
-    [_, id, _status, _kind, _flags, source, quote | _] = Regex.split(~r/(?<!\\)\|/, line)
+    case Regex.split(~r/(?<!\\)\|/, line) do
+      [_, id, _status, _kind, _flags, source, quote | _] ->
+        case Regex.run(@anchor, String.trim(source), capture: :all_but_first) do
+          nil -> {String.trim(id), nil}
+          [path] -> {String.trim(id), %{path: path, quote: squeeze(unescape(quote))}}
+        end
 
-    case Regex.run(@anchor, String.trim(source), capture: :all_but_first) do
-      nil -> {String.trim(id), nil}
-      [path] -> {String.trim(id), %{path: path, quote: unescape(quote)}}
+      [_, id | _] ->
+        {String.trim(id), nil}
     end
   end
 
@@ -337,8 +345,10 @@ defmodule Mix.Tasks.Cake.Trace do
 
   defp quote_outcome(nil, %{path: path}), do: {:fail, {:no_source, path}}
 
+  defp quote_outcome(_source, %{path: path, quote: ""}), do: {:fail, {:empty_quote, path}}
+
   defp quote_outcome(source, %{path: path, quote: quote}) do
-    if String.contains?(source, squeeze(quote)),
+    if String.contains?(source, quote),
       do: :ok,
       else: {:fail, {:quote_not_found, path}}
   end
@@ -352,6 +362,7 @@ defmodule Mix.Tasks.Cake.Trace do
 
   defp describe_quote_problem(:no_anchor), do: "no source file in backquotes"
   defp describe_quote_problem({:no_source, _}), do: "no such file"
+  defp describe_quote_problem({:empty_quote, _}), do: "empty quote"
   defp describe_quote_problem({:quote_not_found, _}), do: "quote not found in the file"
 
   defp unique_ids(rows) do
@@ -361,22 +372,32 @@ defmodule Mix.Tasks.Cake.Trace do
     end
   end
 
-  defp lib_modules do
+  @doc """
+  Keeps the modules in `modules` whose source file is under the directory
+  `lib`, in order. The source comes from the module's compile info, not its
+  docs, so a module compiled without docs is kept and `check/2` fails it.
+  """
+  @doc trace: ["SPEC-3124", "SPEC-3193"]
+  @spec lib_modules([module()], Path.t()) :: [module()]
+  def lib_modules(modules, lib) when is_list(modules) and is_binary(lib) do
+    prefix = Path.expand(lib) <> "/"
+    Enum.filter(modules, &String.starts_with?(source_path(&1), prefix))
+  end
+
+  defp cake_modules do
     case Application.load(:cake) do
       :ok -> :ok
       {:error, {:already_loaded, :cake}} -> :ok
     end
 
-    lib = Path.expand("lib") <> "/"
-
-    for module <- Application.spec(:cake, :modules),
-        String.starts_with?(source_path(module), lib),
-        do: module
+    Application.spec(:cake, :modules)
   end
 
   defp source_path(module) do
-    case Code.fetch_docs(module) do
-      {:docs_v1, _, _, _, _, %{source_path: path}, _} -> List.to_string(path)
+    with {:module, ^module} <- Code.ensure_loaded(module),
+         source when is_list(source) <- module.module_info(:compile)[:source] do
+      List.to_string(source)
+    else
       _ -> ""
     end
   end

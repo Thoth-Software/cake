@@ -11,7 +11,7 @@ Rules:
 - **Line numbers are hints.** `mix cake.trace` checks that each current or planned quote is somewhere in its file; the line is where it was when the fragment was registered, and an edit that only moves it needs no change here.
 - The security overview's line numbers are those of `pdftotext cake_security_overview.pdf -`.
 
-3189 IDs: 2981 current, 140 retired, 67 planned, 1 rejected. Next free ID: SPEC-3190.
+3193 IDs: 2985 current, 140 retired, 67 planned, 1 rejected. Next free ID: SPEC-3194.
 
 ## Prose
 
@@ -3216,3 +3216,7 @@ Rules:
 | SPEC-3187 | current | behaviour |  | `test/mix/tasks/cake.trace_property_test.exs:59` | any run of words cut from a line of the source passes, whichever line it cites, however its spaces are laid out | property name; added 2026-12-09, replaces SPEC-3163 |
 | SPEC-3188 | current | behaviour |  | `test/mix/tasks/cake.trace_property_test.exs:83` | a quote that is nowhere in the source fails, whichever line it cites | property name; added 2026-12-09, replaces SPEC-3164 |
 | SPEC-3189 | current | behaviour |  | `test/mix/tasks/cake.trace_run_test.exs:58` | raises Mix.Error when a quote is no longer in its file | test name; added 2026-12-09, replaces SPEC-3175 |
+| SPEC-3190 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:50` | rejects a blank status, and one with punctuation, rather than skipping the row | test name; added 2026-12-09 |
+| SPEC-3191 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:234` | fails a row too short to have a source and a quote, rather than crashing | test name; added 2026-12-09 |
+| SPEC-3192 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:242` | fails an empty quote, and one of only whitespace, which every file would contain | test name; added 2026-12-09 |
+| SPEC-3193 | current | behaviour |  | `test/mix/tasks/cake.trace_run_test.exs:81` | keeps a module whose source is under the directory even when it was compiled without docs, so check/2 can fail it | test name; added 2026-12-09 |
