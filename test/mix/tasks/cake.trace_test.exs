@@ -171,7 +171,7 @@ defmodule Mix.Tasks.Cake.TraceTest do
 
       assert summary.modules == %{traced: 1, exempt: 0, failing: 1}
       assert summary.functions.traced == 4
-      assert summary.functions.failing == 9
+      assert summary.functions.failing == 11
       assert summary.functions.exempt >= 5
     end
   end

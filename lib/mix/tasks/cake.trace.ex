@@ -27,7 +27,11 @@ defmodule Mix.Tasks.Cake.Trace do
     * **Generated** (`:generated`): a function no `def`, `defmacro` or
       `defdelegate` line of its own name defines, such as what `use GenServer`,
       `use Ecto.Schema` or Cake's own `use Cake.Schema` generates. The macro
-      that generates it is written in source and needs a trace.
+      that generates it is written in source and needs a trace. An operator
+      (`def left <~> right`), a `def(name(...), ...)` call and a function a
+      `defprotocol` declares (which Elixir marks generated) are all written
+      in source. A function a `for` loop defines with `unquote` is
+      generated, and the module's trace covers it.
     * **Framework callback** (`:framework_callback`): an implementation of a
       callback of a behaviour or protocol outside the `:cake` application,
       such as `GenServer`, `Phoenix.LiveView` or `Mix.Task`. Callbacks of
@@ -180,7 +184,7 @@ defmodule Mix.Tasks.Cake.Trace do
   functions and macros, against the register `fragments`. The module comes
   first, then its functions in docs order.
   """
-  @doc trace: ["SPEC-3127", "SPEC-3128", "SPEC-3135"]
+  @doc trace: ["SPEC-3127", "SPEC-3128", "SPEC-3135", "SPEC-3194", "SPEC-3195", "SPEC-3196"]
   @spec check([module()], fragments()) :: [{item(), verdict()}]
   def check(modules, fragments) when is_list(modules) and is_map(fragments) do
     Enum.flat_map(modules, &check_module(&1, fragments))
@@ -456,9 +460,12 @@ defmodule Mix.Tasks.Cake.Trace do
     end
   end
 
+  # An unapproved reason fails even on an item a rule already exempts.
+  defp exemption(rule, {:ok, reason}) when reason not in @marked,
+    do: {rule, [{:bad_exemption, reason}]}
+
   defp exemption(rule, _marked) when rule != nil, do: {rule, []}
-  defp exemption(nil, {:ok, reason}) when reason in @marked, do: {reason, []}
-  defp exemption(nil, {:ok, reason}), do: {nil, [{:bad_exemption, reason}]}
+  defp exemption(nil, {:ok, reason}), do: {reason, []}
   defp exemption(nil, :error), do: {nil, []}
 
   defp trace_problems(trace, exemption, marked_problems, _fragments) when trace in [nil, []] do
@@ -491,12 +498,15 @@ defmodule Mix.Tasks.Cake.Trace do
   defp read_lines(_meta), do: {}
 
   # Written in source when one of the function's source locations is a
-  # `def`, `defmacro` or `defdelegate` line of its own name. A macro that
-  # generates a function locates it at the `use` (or `schema`, `@derive`)
-  # line, or marks it `generated: true`.
+  # `def`, `defmacro` or `defdelegate` line of its own name, in either call
+  # form (`def name(...)`, `def(name(...), ...)`), with an operator's name
+  # between or before its operands. A macro that generates a function
+  # locates it at the `use` (or `schema`, `@derive`) line, or marks it
+  # `generated: true`; `generated: true` alone does not make it generated,
+  # because Elixir marks the functions a `defprotocol` declares that way
+  # too, and their location is still the `def` line.
   defp written?(name, meta, lines) do
-    pattern =
-      ~r/^\s*(?:def|defmacro|defdelegate)\s+#{Regex.escape(Atom.to_string(name))}(?:[\s(,]|$)/
+    pattern = definition_pattern(Atom.to_string(name))
 
     meta
     |> Map.get(:source_annos, [])
@@ -511,9 +521,27 @@ defmodule Mix.Tasks.Cake.Trace do
     end)
   end
 
+  defp definition_pattern(name) do
+    escaped = Regex.escape(name)
+    head = ~S"^\s*(?:def|defmacro|defdelegate)(?:\s+|\s*\(\s*)"
+
+    if name =~ ~r/\A[a-z_][\w]*[?!]?\z/ do
+      Regex.compile!(head <> escaped <> ~S"(?:[\s(,]|$)")
+    else
+      Regex.compile!(head <> ~S"(?:[\w?!]+\s+)?" <> escaped <> ~S"(?:[\s(\w]|$)")
+    end
+  end
+
   defp anno_line({line, _column}), do: line
   defp anno_line(line) when is_integer(line), do: line
-  defp anno_line(_generated), do: nil
+
+  # A keyword anno (`generated: true`) locates the function in this module's
+  # source unless it names another file, as `quote location: :keep` does.
+  defp anno_line(anno) when is_list(anno) do
+    if Keyword.has_key?(anno, :file), do: nil, else: anno_line(Keyword.get(anno, :location))
+  end
+
+  defp anno_line(_other), do: nil
 
   defp framework_callbacks(module) do
     behaviours = :attributes |> module.module_info() |> Keyword.get_values(:behaviour)
