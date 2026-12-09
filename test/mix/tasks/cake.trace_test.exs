@@ -173,15 +173,22 @@ defmodule Mix.Tasks.Cake.TraceTest do
       File.write!(full, text)
     end
 
-    test "passes a quote on its cited line, and one spread across its cited range", %{
-      tmp_dir: root
-    } do
+    test "passes a quote that is anywhere in its file, whatever line it cites, and one that runs across lines",
+         %{tmp_dir: root} do
       write!(root, "docs/a.md", "# A\n\nThe register is the\n  single source of truth.\n")
 
       register = """
       | SPEC-0001 | current | constraint |  | `docs/a.md:3` | The register is |
-      | SPEC-0002 | planned | constraint |  | `docs/a.md:3-4` | is the single source of truth. |
+      | SPEC-0002 | planned | constraint |  | `docs/a.md:1` | is the single source of truth. |
+      | SPEC-0003 | current | constraint |  | `docs/a.md:90-99` | # A |
       """
+
+      assert Trace.check_quotes(register, root) == %{failures: [], unchecked: []}
+    end
+
+    test "accepts a source cell that names a file and no line", %{tmp_dir: root} do
+      write!(root, "a.md", "first line\n")
+      register = "| SPEC-0001 | current | constraint |  | `a.md` | first line |\n"
 
       assert Trace.check_quotes(register, root) == %{failures: [], unchecked: []}
     end
@@ -195,31 +202,22 @@ defmodule Mix.Tasks.Cake.TraceTest do
       assert Trace.check_quotes(register, root) == %{failures: [], unchecked: []}
     end
 
-    test "fails a quote that is no longer on its cited line", %{tmp_dir: root} do
+    test "fails a quote that is nowhere in its file", %{tmp_dir: root} do
       write!(root, "a.md", "first line\nsecond line\n")
-      register = "| SPEC-0001 | current | constraint |  | `a.md:1` | second line |\n"
+      register = "| SPEC-0001 | current | constraint |  | `a.md:1` | third line |\n"
 
       assert Trace.check_quotes(register, root).failures ==
-               [{"SPEC-0001", {:quote_not_found, "a.md", 1, 1}}]
+               [{"SPEC-0001", {:quote_not_found, "a.md"}}]
     end
 
-    test "fails a source that does not exist, and a line past the end of its file", %{
-      tmp_dir: root
-    } do
-      write!(root, "a.md", "one line\n")
+    test "fails a source that does not exist", %{tmp_dir: root} do
+      register = "| SPEC-0001 | current | constraint |  | `gone.md:1` | anything |\n"
 
-      register = """
-      | SPEC-0001 | current | constraint |  | `gone.md:1` | anything |
-      | SPEC-0002 | current | constraint |  | `a.md:2-3` | anything |
-      """
-
-      assert Trace.check_quotes(register, root).failures == [
-               {"SPEC-0001", {:no_source, "gone.md"}},
-               {"SPEC-0002", {:no_line, "a.md", 3}}
-             ]
+      assert Trace.check_quotes(register, root).failures ==
+               [{"SPEC-0001", {:no_source, "gone.md"}}]
     end
 
-    test "fails a row with no `path:line` source", %{tmp_dir: root} do
+    test "fails a row whose source is not a file in backquotes", %{tmp_dir: root} do
       register = "| SPEC-0001 | current | constraint |  | somewhere | a quote |\n"
 
       assert Trace.check_quotes(register, root).failures == [{"SPEC-0001", :no_anchor}]
@@ -246,15 +244,17 @@ defmodule Mix.Tasks.Cake.TraceTest do
       output =
         Trace.render_quotes(%{
           failures: [
-            {"SPEC-0001", {:quote_not_found, "a.md", 3, 4}},
-            {"SPEC-0002", {:no_source, "gone.md"}}
+            {"SPEC-0001", {:quote_not_found, "a.md"}},
+            {"SPEC-0002", {:no_source, "gone.md"}},
+            {"SPEC-0003", :no_anchor}
           ],
-          unchecked: ["SPEC-0003"]
+          unchecked: ["SPEC-0004"]
         })
 
-      assert output =~ "| SPEC-0001 | `a.md:3-4` | quote not found |"
+      assert output =~ "| SPEC-0001 | `a.md` | quote not found in the file |"
       assert output =~ "| SPEC-0002 | `gone.md` | no such file |"
-      assert output =~ "Quotes: 2 not found at their source, 1 not checked (PDF source)"
+      assert output =~ "| SPEC-0003 | - | no source file in backquotes |"
+      assert output =~ "Quotes: 3 not found at their source, 1 not checked (PDF source)"
     end
 
     test "prints only the counts when every quote is found" do
@@ -262,91 +262,6 @@ defmodule Mix.Tasks.Cake.TraceTest do
 
       refute output =~ "| Fragment |"
       assert output =~ "Quotes: 0 not found at their source, 0 not checked (PDF source)"
-    end
-  end
-
-  describe "reanchor/2" do
-    @describetag :tmp_dir
-
-    test "moves a fragment whose quote is now on exactly one other line, and changes nothing else in its row",
-         %{tmp_dir: root} do
-      write!(root, "a.md", "# A\nnew paragraph\n\nThe register is the source.\n")
-      row = "| SPEC-0001 | current | constraint | V | `a.md:2` | The register is | a note |"
-
-      assert Trace.reanchor(row <> "\n", root) ==
-               {"| SPEC-0001 | current | constraint | V | `a.md:4` | The register is | a note |\n",
-                %{moved: [{"SPEC-0001", "a.md:2", "a.md:4"}], unresolved: []}}
-    end
-
-    test "moves a cited range to the one range of the same length that holds the quote",
-         %{tmp_dir: root} do
-      write!(root, "a.md", "inserted\ninserted\nThe register is the\nsingle source.\n")
-      register = "| SPEC-0001 | current | constraint |  | `a.md:1-2` | is the single source. |\n"
-
-      assert {"| SPEC-0001 | current | constraint |  | `a.md:3-4` | is the single source. |\n",
-              %{moved: [{"SPEC-0001", "a.md:1-2", "a.md:3-4"}], unresolved: []}} =
-               Trace.reanchor(register, root)
-    end
-
-    test "leaves a fragment whose quote is on several lines, or on none, and says why",
-         %{tmp_dir: root} do
-      write!(root, "a.md", "twice\nelse\ntwice\n")
-
-      register = """
-      | SPEC-0001 | current | constraint |  | `a.md:2` | twice |
-      | SPEC-0002 | current | constraint |  | `a.md:1` | gone |
-      | SPEC-0003 | current | constraint |  | `missing.md:1` | anything |
-      """
-
-      assert Trace.reanchor(register, root) ==
-               {register,
-                %{
-                  moved: [],
-                  unresolved: [
-                    {"SPEC-0001", {:ambiguous, "a.md", [1, 3]}},
-                    {"SPEC-0002", {:quote_not_found, "a.md", 1, 1}},
-                    {"SPEC-0003", {:no_source, "missing.md"}}
-                  ]
-                }}
-    end
-
-    test "leaves passing, retired, rejected and PDF fragments, and every other line, as they are",
-         %{tmp_dir: root} do
-      write!(root, "a.md", "here\n")
-
-      register = """
-      # Register
-
-      | ID | Status | Kind | Flags | Source | Quote |
-      |---|---|---|---|---|---|
-      | SPEC-0001 | current | constraint |  | `a.md:1` | here |
-      | SPEC-0002 | retired | constraint |  | `a.md:9` | gone |
-      | SPEC-0003 | rejected | constraint |  | `x.pdf:4` | anything |
-      | SPEC-0004 | current | constraint |  | `x.pdf:5` | anything |
-      """
-
-      assert Trace.reanchor(register, root) == {register, %{moved: [], unresolved: []}}
-    end
-  end
-
-  describe "render_reanchor/1" do
-    test "prints each move and each fragment it could not move" do
-      output =
-        Trace.render_reanchor(%{
-          moved: [{"SPEC-0001", "a.md:2", "a.md:4"}],
-          unresolved: [
-            {"SPEC-0002", {:ambiguous, "a.md", [1, 3]}},
-            {"SPEC-0003", {:quote_not_found, "a.md", 1, 1}}
-          ]
-        })
-
-      assert output =~ "| SPEC-0001 | `a.md:2` → `a.md:4` |"
-      assert output =~ "| SPEC-0002 | `a.md` | quote on lines 1, 3: pick one by hand |"
-
-      assert output =~
-               "| SPEC-0003 | `a.md:1` | quote not found: retire the fragment or fix its quote |"
-
-      assert output =~ "Reanchored: 1 moved, 2 left for you"
     end
   end
 end

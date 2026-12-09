@@ -18,13 +18,13 @@ defmodule Mix.Tasks.Cake.TraceRunTest do
     :ok
   end
 
-  defp register!(root, first_line) do
+  defp register!(root, first_quote) do
     path = Path.join(root, "fragments.md")
 
     File.write!(path, """
     | ID | Status | Kind | Flags | Source | Quote |
     |---|---|---|---|---|---|
-    | SPEC-0001 | current | constraint |  | `spec.md:#{first_line}` | the first claim |
+    | SPEC-0001 | current | constraint |  | `spec.md:2` | #{first_quote} |
     | SPEC-0002 | planned | constraint |  | `spec.md:3` | the second claim |
     | SPEC-0003 | retired | constraint |  | `gone.md:1` | gone |
     | SPEC-0004 | rejected | constraint |  | `gone.md:2` | overruled |
@@ -41,32 +41,30 @@ defmodule Mix.Tasks.Cake.TraceRunTest do
     end
   end
 
-  describe "run_check!/4" do
+  describe "run_check!/3" do
     test "returns :ok and prints the counts when every module and quote passes", %{tmp_dir: root} do
-      assert Trace.run_check!(register!(root, 2), root, [Traced], []) == :ok
+      assert Trace.run_check!(register!(root, "the first claim"), root, [Traced]) == :ok
       assert printed() =~ "Modules: 1 traced, 0 exempt, 0 failing"
     end
 
     test "raises Mix.Error, after printing the failures, when a module fails", %{tmp_dir: root} do
-      assert_raise Mix.Error, fn -> Trace.run_check!(register!(root, 2), root, [Untraced], []) end
+      assert_raise Mix.Error, fn ->
+        Trace.run_check!(register!(root, "the first claim"), root, [Untraced])
+      end
+
       assert printed() =~ "| `Cake.TraceFixtures.Untraced.untraced/0` | no trace |"
     end
 
-    test "raises Mix.Error when a quote is no longer on its cited line", %{tmp_dir: root} do
-      assert_raise Mix.Error, fn -> Trace.run_check!(register!(root, 1), root, [Traced], []) end
-      assert printed() =~ "| SPEC-0001 | `spec.md:1` | quote not found |"
-    end
+    test "raises Mix.Error when a quote is no longer in its file", %{tmp_dir: root} do
+      assert_raise Mix.Error, fn ->
+        Trace.run_check!(register!(root, "the third claim"), root, [Traced])
+      end
 
-    test "with reanchor: true, rewrites the register before checking it", %{tmp_dir: root} do
-      register = register!(root, 1)
-
-      assert Trace.run_check!(register, root, [Traced], reanchor: true) == :ok
-      assert File.read!(register) =~ "| SPEC-0001 | current | constraint |  | `spec.md:2` |"
-      assert printed() =~ "| SPEC-0001 | `spec.md:1` → `spec.md:2` |"
+      assert printed() =~ "| SPEC-0001 | `spec.md` | quote not found in the file |"
     end
 
     test "raises Mix.Error for a register that repeats an ID", %{tmp_dir: root} do
-      register = register!(root, 2)
+      register = register!(root, "the first claim")
 
       File.write!(
         register,
@@ -74,7 +72,7 @@ defmodule Mix.Tasks.Cake.TraceRunTest do
       )
 
       assert_raise Mix.Error, ~r/not a valid register/, fn ->
-        Trace.run_check!(register, root, [Traced], [])
+        Trace.run_check!(register, root, [Traced])
       end
     end
   end

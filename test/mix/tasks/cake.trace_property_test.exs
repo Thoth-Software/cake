@@ -56,11 +56,12 @@ defmodule Mix.Tasks.Cake.TracePropertyTest do
       list_of(string(:alphanumeric, min_length: 1, max_length: 40), min_length: 1, max_length: 20)
     end
 
-    property "any run of words cut from a cited line passes, however its spaces are laid out",
+    property "any run of words cut from a line of the source passes, whichever line it cites, however its spaces are laid out",
              %{tmp_dir: root} do
       check all(
               lines <- source_lines(),
               index <- integer(0..(length(lines) - 1)),
+              cited <- integer(1..40),
               words <-
                 list_of(string(:alphanumeric, min_length: 1, max_length: 8),
                   min_length: 1,
@@ -73,53 +74,22 @@ defmodule Mix.Tasks.Cake.TracePropertyTest do
         File.write!(Path.join(root, "src.md"), source)
 
         register =
-          "| SPEC-0001 | current | constraint |  | `src.md:#{index + 1}` | #{Enum.join(words, " ")} |\n"
+          "| SPEC-0001 | current | constraint |  | `src.md:#{cited}` | #{Enum.join(words, " ")} |\n"
 
         assert Trace.check_quotes(register, root) == %{failures: [], unchecked: []}
       end
     end
 
-    property "a quote that is on no line of the source fails at whichever line it cites",
+    property "a quote that is nowhere in the source fails, whichever line it cites",
              %{tmp_dir: root} do
-      check all(lines <- source_lines(), index <- integer(0..(length(lines) - 1))) do
+      check all(lines <- source_lines(), cited <- integer(1..40)) do
         File.write!(Path.join(root, "src.md"), Enum.join(lines, "\n"))
 
         register =
-          "| SPEC-0001 | current | constraint |  | `src.md:#{index + 1}` | not-in-the-source |\n"
+          "| SPEC-0001 | current | constraint |  | `src.md:#{cited}` | not-in-the-source |\n"
 
         assert Trace.check_quotes(register, root).failures ==
-                 [{"SPEC-0001", {:quote_not_found, "src.md", index + 1, index + 1}}]
-      end
-    end
-  end
-
-  describe "reanchor/2" do
-    @describetag :tmp_dir
-
-    property "a register whose quotes each sit on one line of the source passes check_quotes once reanchored, however wrong its line numbers were",
-             %{tmp_dir: root} do
-      check all(
-              words <-
-                list_of(string(:alphanumeric, max_length: 30), min_length: 1, max_length: 20),
-              cited <- list_of(integer(1..30), length: length(words))
-            ) do
-        # The @n@ marker keeps one line's quote from turning up inside another's.
-        lines = words |> Enum.with_index(1) |> Enum.map(fn {w, n} -> "@#{n}@ #{w}" end)
-        File.write!(Path.join(root, "src.md"), Enum.join(lines, "\n"))
-
-        register =
-          lines
-          |> Enum.zip(cited)
-          |> Enum.with_index(1)
-          |> Enum.map_join("\n", fn {{line, at}, n} ->
-            "| SPEC-#{String.pad_leading(Integer.to_string(n), 4, "0")} | current | constraint |  | `src.md:#{at}` | #{line} |"
-          end)
-
-        {moved, report} = Trace.reanchor(register, root)
-
-        assert report.unresolved == []
-        assert Trace.check_quotes(moved, root).failures == []
-        assert Trace.reanchor(moved, root) == {moved, %{moved: [], unresolved: []}}
+                 [{"SPEC-0001", {:quote_not_found, "src.md"}}]
       end
     end
   end
