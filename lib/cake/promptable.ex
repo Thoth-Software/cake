@@ -52,11 +52,13 @@ defprotocol Cake.Promptable do
   dispatch, and the seam between retrieval and prompt assembly stays
   GDS-agnostic.
   """
+  @moduledoc trace: ["SPEC-0026", "SPEC-0116", "SPEC-0117"]
 
   @doc """
   Returns the text block that will be injected into the LLM prompt as
   retrieved context for this value.
   """
+  @doc trace: ["SPEC-0276", "SPEC-1264"]
   @spec prompt_context(t()) :: String.t()
   def prompt_context(value)
 end

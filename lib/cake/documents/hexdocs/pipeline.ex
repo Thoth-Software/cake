@@ -7,6 +7,7 @@ defmodule Cake.Documents.Hexdocs.Pipeline do
   nothing outside this module calls them, its tests included. Both are
   `@doc false`: not part of the API.
   """
+  @moduledoc trace: ["SPEC-0005", "SPEC-0029", "SPEC-0061"]
 
   @behaviour Cake.Documents.Pipeline
 
@@ -19,6 +20,7 @@ defmodule Cake.Documents.Hexdocs.Pipeline do
   @typedoc "A source release; the same type as `t:Cake.Documents.Pipeline.version/0`."
   @type version :: Cake.Documents.Pipeline.version()
 
+  @doc trace: ["SPEC-0170", "SPEC-0285"]
   @impl Cake.Documents.Pipeline
   @spec success_message(Context.t()) :: String.t()
   def success_message(%Context{version: version}),
@@ -27,6 +29,7 @@ defmodule Cake.Documents.Hexdocs.Pipeline do
   @dir Path.join(System.tmp_dir!(), "hexdocs/")
   @source_repo "https://github.com/elixir-lang/elixir.git"
 
+  @doc trace: ["SPEC-0170", "SPEC-0285", "SPEC-0291"]
   @impl Cake.Documents.Pipeline
   @spec download(Context.t()) :: {:ok, [String.t()]} | {:error, :download, any()}
   def download(%{version: version}) do
@@ -65,6 +68,7 @@ defmodule Cake.Documents.Hexdocs.Pipeline do
     end
   end
 
+  @doc trace: ["SPEC-0170", "SPEC-0220", "SPEC-0285"]
   @impl Cake.Documents.Pipeline
   @spec persist_raw_docs([String.t()], Context.t()) :: Enumerable.t()
   def persist_raw_docs(file_paths, %Context{version: version} = ctx) do
@@ -96,6 +100,7 @@ defmodule Cake.Documents.Hexdocs.Pipeline do
     |> Pipelines.detuple_with_logging("docs.persist_raw", ctx)
   end
 
+  @doc trace: ["SPEC-0170", "SPEC-0282", "SPEC-0285"]
   @impl Cake.Documents.Pipeline
   @spec parse(Enumerable.t(), Context.t()) :: Enumerable.t()
   def parse(raw_docs_stream, %Context{} = ctx) do
@@ -158,6 +163,7 @@ defmodule Cake.Documents.Hexdocs.Pipeline do
     do: to_string(Ecto.Changeset.get_field(changeset, :module) || "unknown")
 
   @doc false
+  @doc trace: ["SPEC-0170", "SPEC-0220"]
   @spec to_hexdoc_attrs(String.t(), String.t()) :: map()
   def to_hexdoc_attrs(path, version) do
     url_suffix =
@@ -178,6 +184,7 @@ defmodule Cake.Documents.Hexdocs.Pipeline do
     }
   end
 
+  @doc trace: ["SPEC-0170", "SPEC-0286", "SPEC-0302"]
   @impl Cake.Documents.Pipeline
   @spec retry_from_raw(String.t(), String.t()) ::
           {:ok, [map()]} | {:error, {:raw_doc_not_found, String.t()}}
@@ -194,6 +201,7 @@ defmodule Cake.Documents.Hexdocs.Pipeline do
   end
 
   @doc false
+  @doc trace: ["SPEC-0170", "SPEC-0285"]
   @spec list_files(String.t()) :: [String.t()]
   def list_files(path) do
     all_paths =

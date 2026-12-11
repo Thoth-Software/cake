@@ -7,6 +7,7 @@ defmodule Cake.Books.Pdf.Pipeline do
   Cake.ParseBooks to extract page text, then builds a {ParsedBook, [Chunk]}
   tuple for each file.
   """
+  @moduledoc trace: ["SPEC-0003", "SPEC-0020", "SPEC-0028"]
 
   @behaviour Cake.Books.Pipeline
 
@@ -34,6 +35,7 @@ defmodule Cake.Books.Pdf.Pipeline do
           word_count: non_neg_integer()
         }
 
+  @doc trace: ["SPEC-0169", "SPEC-1004", "SPEC-1721"]
   @impl Cake.Books.Pipeline
   @spec load_binary(String.t()) ::
           {:ok, {String.t(), binary()}} | {:error, {String.t(), String.t()}}
@@ -46,6 +48,7 @@ defmodule Cake.Books.Pdf.Pipeline do
     end
   end
 
+  @doc trace: ["SPEC-0169", "SPEC-0986", "SPEC-1072"]
   @impl Cake.Books.Pipeline
   @spec parse({String.t(), binary()}) :: {ParsedBook.t(), [Chunk.t()]}
   def parse({path, binary}) do
@@ -119,10 +122,12 @@ defmodule Cake.Books.Pdf.Pipeline do
     end)
   end
 
+  @doc trace: ["SPEC-0169"]
   @impl Cake.Books.Pipeline
   @spec format() :: atom()
   def format, do: :pdf
 
+  @doc trace: ["SPEC-0169"]
   @impl Cake.Books.Pipeline
   @spec success_message() :: String.t()
   def success_message, do: "Successfully ingested PDF books"

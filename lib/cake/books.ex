@@ -2,6 +2,7 @@ defmodule Cake.Books do
   @moduledoc """
   The Books context.
   """
+  @moduledoc trace: ["SPEC-0033", "SPEC-0121", "SPEC-0122"]
 
   use Boundary,
     top_level?: true,
@@ -23,6 +24,7 @@ defmodule Cake.Books do
       [%ParsedBook{}, ...]
 
   """
+  @doc trace: ["SPEC-1840"]
   @spec list_parsed_books() :: [ParsedBook.t()]
   def list_parsed_books do
     Repo.all(ParsedBook)
@@ -64,6 +66,7 @@ defmodule Cake.Books do
       [%{id: "...", title: "Annual Report", ...}, ...]
 
   """
+  @doc trace: ["SPEC-0584", "SPEC-1838", "SPEC-1841"]
   @spec list_parsed_books_newest_first() :: [parsed_book_listing()]
   def list_parsed_books_newest_first do
     Repo.all(
@@ -82,6 +85,7 @@ defmodule Cake.Books do
       42
 
   """
+  @doc trace: ["SPEC-0591", "SPEC-1839", "SPEC-1845"]
   @spec count_chunks(ParsedBook.t()) :: non_neg_integer()
   def count_chunks(%ParsedBook{id: id}) do
     Repo.aggregate(from(c in Chunk, where: c.parsed_book_id == ^id), :count)
@@ -102,27 +106,9 @@ defmodule Cake.Books do
       ** (Ecto.NoResultsError)
 
   """
+  @doc trace: ["SPEC-1847"]
   @spec get_parsed_book!(binary()) :: ParsedBook.t()
   def get_parsed_book!(id), do: Repo.get!(ParsedBook, id)
-
-  @doc """
-  Creates a parsed_book.
-
-  ## Examples
-
-      iex> create_parsed_book(%{field: value})
-      {:ok, %ParsedBook{}}
-
-      iex> create_parsed_book(%{field: bad_value})
-      {:error, %Ecto.Changeset{}}
-
-  """
-  @spec create_parsed_book(map()) :: {:ok, ParsedBook.t()} | {:error, Ecto.Changeset.t()}
-  def create_parsed_book(attrs \\ %{}) do
-    %ParsedBook{}
-    |> ParsedBook.changeset(attrs)
-    |> Repo.insert()
-  end
 
   @doc """
   Updates a parsed_book.
@@ -136,95 +122,13 @@ defmodule Cake.Books do
       {:error, %Ecto.Changeset{}}
 
   """
+  @doc trace: ["SPEC-1850", "SPEC-1851"]
   @spec update_parsed_book(ParsedBook.t(), map()) ::
           {:ok, ParsedBook.t()} | {:error, Ecto.Changeset.t()}
   def update_parsed_book(%ParsedBook{} = parsed_book, attrs) do
     parsed_book
     |> ParsedBook.changeset(attrs)
     |> Repo.update()
-  end
-
-  @doc """
-  Deletes a parsed_book.
-
-  ## Examples
-
-      iex> delete_parsed_book(parsed_book)
-      {:ok, %ParsedBook{}}
-
-      iex> delete_parsed_book(parsed_book)
-      {:error, %Ecto.Changeset{}}
-
-  """
-  @spec delete_parsed_book(ParsedBook.t()) ::
-          {:ok, ParsedBook.t()} | {:error, Ecto.Changeset.t()}
-  def delete_parsed_book(%ParsedBook{} = parsed_book) do
-    Repo.delete(parsed_book)
-  end
-
-  @doc """
-  Returns an `%Ecto.Changeset{}` for tracking parsed_book changes.
-
-  ## Examples
-
-      iex> change_parsed_book(parsed_book)
-      %Ecto.Changeset{data: %ParsedBook{}}
-
-  """
-  @spec change_parsed_book(ParsedBook.t(), map()) :: Ecto.Changeset.t()
-  def change_parsed_book(%ParsedBook{} = parsed_book, attrs \\ %{}) do
-    ParsedBook.changeset(parsed_book, attrs)
-  end
-
-  @doc """
-  Returns the list of chunks.
-
-  ## Examples
-
-      iex> list_chunks()
-      [%Chunk{}, ...]
-
-  """
-  @spec list_chunks() :: [Chunk.t()]
-  def list_chunks do
-    Repo.all(Chunk)
-  end
-
-  @doc """
-  Gets a single chunk.
-
-  Raises `Ecto.NoResultsError` if the Chunk does not exist, and
-  `Ecto.Query.CastError` if `id` is not a UUID.
-
-  ## Examples
-
-      iex> get_chunk!("7c2b0f6e-5d4a-4c1b-9f3e-2a1b0c9d8e7f")
-      %Chunk{}
-
-      iex> get_chunk!("00000000-0000-0000-0000-000000000000")
-      ** (Ecto.NoResultsError)
-
-  """
-  @spec get_chunk!(binary()) :: Chunk.t()
-  def get_chunk!(id), do: Repo.get!(Chunk, id)
-
-  @doc """
-  Creates a chunk.
-
-  ## Examples
-
-      iex> create_chunk(%{field: value})
-      {:ok, %Chunk{}}
-
-      iex> create_chunk(%{field: bad_value})
-      {:error, %Ecto.Changeset{}}
-
-  """
-  @spec create_chunk(map()) :: {:ok, Chunk.t()} | {:error, Ecto.Changeset.t()}
-  def create_chunk(attrs \\ %{}) do
-    %Chunk{}
-    |> Chunk.changeset(attrs)
-    |> Repo.insert()
   end
 
   @doc """
@@ -239,41 +143,11 @@ defmodule Cake.Books do
       {:error, %Ecto.Changeset{}}
 
   """
+  @doc trace: ["SPEC-1858", "SPEC-1859"]
   @spec update_chunk(Chunk.t(), map()) :: {:ok, Chunk.t()} | {:error, Ecto.Changeset.t()}
   def update_chunk(%Chunk{} = chunk, attrs) do
     chunk
     |> Chunk.changeset(attrs)
     |> Repo.update()
-  end
-
-  @doc """
-  Deletes a chunk.
-
-  ## Examples
-
-      iex> delete_chunk(chunk)
-      {:ok, %Chunk{}}
-
-      iex> delete_chunk(chunk)
-      {:error, %Ecto.Changeset{}}
-
-  """
-  @spec delete_chunk(Chunk.t()) :: {:ok, Chunk.t()} | {:error, Ecto.Changeset.t()}
-  def delete_chunk(%Chunk{} = chunk) do
-    Repo.delete(chunk)
-  end
-
-  @doc """
-  Returns an `%Ecto.Changeset{}` for tracking chunk changes.
-
-  ## Examples
-
-      iex> change_chunk(chunk)
-      %Ecto.Changeset{data: %Chunk{}}
-
-  """
-  @spec change_chunk(Chunk.t(), map()) :: Ecto.Changeset.t()
-  def change_chunk(%Chunk{} = chunk, attrs \\ %{}) do
-    Chunk.changeset(chunk, attrs)
   end
 end

@@ -117,6 +117,22 @@ This section traces how content flows from raw document to user-facing answer, c
 
 ---
 
+## Spec Traceability
+
+Every module under `lib/`, and every public function written in its source, names the spec fragments it implements, in its doc metadata: `@moduledoc trace: [...]` and `@doc trace: [...]`. The IDs are rows of `docs/spec/fragments.md`, the register. Each fragment quotes its source at `path:line`: a sentence in this README, `docs/` or `.claude/rules/`, a LawSpec law, or the name of a test or property. An ID is never reused; a fragment whose source is gone is `retired`, and one the spec owner overruled is `rejected`. Code may trace only to `current` and `planned` fragments. `mix cake.trace` checks all of this (CLAUDE.md, "Quality Gates"), and its moduledoc defines the exemptions: generated functions, framework callbacks, derived protocol implementations, and items marked `trace_exempt: :scaffolding` or `trace_exempt: :needs_spec`. It also checks that each current or planned fragment still quotes its source: the quote must be somewhere in the file its source names, whitespace aside. The line number is where the quote was when the fragment was registered, a hint for the reader that the check does not read, so an edit that only moves a quoted line needs no change to the register. The security overview PDF's 15 current fragments are the exception, counted as unchecked, because the check reads text files and does not run `pdftotext`. `docs/spec/trace_report.md` is the trace that set the register up.
+
+### Waiting for spec
+
+These seven public functions have no fragment, and are exempt with `@doc trace_exempt: :needs_spec` until they get one. To flesh one out, write its spec in the doc that owns its area (or a test that names it), add the fragment to the register, and replace the exemption with a trace. If nothing needs the function, delete it.
+
+- `Cake.Documents.ParsedDocuments.update_parsed_doc!/2`: writes to the database; no caller in `lib/`, no test.
+- `Cake.Documents.ParsedDocuments.by_language_and_version/2`: reads the database; no caller, no test.
+- `Cake.Documents.ParsedDocuments.by_source_and_version/2`: reads the database; no caller; tests use it only in passing.
+- `Cake.Documents.Hexdocs.hexdocs_by_version/1`: reads the database; no caller; tests use it only in passing.
+- `by_language/2` in `Cake.Documents.ParsedDocument` (`@doc false`): its only caller is `by_language_and_version/2`.
+- `CakeWeb.ErrorJSON.render/2`: the Phoenix-generated JSON error view that `render_errors` (`config/config.exs`) dispatches to; no spec says what a JSON error response holds.
+- `Cake.Accounts.User.doc_attrs/0`: returns `%{}`; no caller, and no behaviour asks for it.
+
 ## Roadmap: Planned and Deferred
 
 **Needed before the demo:** an icon for Cake. The Phoenix favicon and logo were removed with the rest of the Phoenix branding and nothing replaces them yet: the root layout declares an empty icon (`<link rel="icon" href="data:,">`), so a browser tab shows none. When there is one, put it in `priv/static/`, add it to `CakeWeb.static_paths/0`, and point that `<link>` at it.

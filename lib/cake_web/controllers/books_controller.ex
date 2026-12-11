@@ -6,6 +6,7 @@ defmodule CakeWeb.BooksController do
   configured `Cake.Books.Adapters` adapter — the same store
   `CakeWeb.UploadLive` writes to. Anything else is reported as not found.
   """
+  @moduledoc trace: ["SPEC-0255", "SPEC-0600", "SPEC-0601"]
 
   use CakeWeb, :controller
 
@@ -24,6 +25,7 @@ defmodule CakeWeb.BooksController do
   in storage", so the body does distinguish a missing row from a missing
   object.
   """
+  @doc trace: ["SPEC-0600", "SPEC-0601", "SPEC-0603"]
   @spec download(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def download(conn, %{"file_path" => file_path_segments}) do
     key = Enum.join(file_path_segments, "/")

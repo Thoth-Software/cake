@@ -24,6 +24,7 @@ defmodule Cake.Responses.Result do
       for pattern-matchability. The chat reports them under the answer: the
       hallucinated citations by their count, any other kind in general terms.
   """
+  @moduledoc trace: ["SPEC-0155", "SPEC-0454", "SPEC-0455"]
 
   @typedoc """
   One surviving citation: the index the model wrote (`old_index`), the

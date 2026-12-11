@@ -21,6 +21,7 @@ defmodule Cake.Books.Chunk do
   `within_pages/3`) are `@doc false`: building blocks for the `Cake.Books`
   context modules, not part of the API.
   """
+  @moduledoc trace: ["SPEC-0007", "SPEC-0011", "SPEC-0012"]
 
   use Cake.Schema
   import Ecto.Changeset
@@ -65,6 +66,7 @@ defmodule Cake.Books.Chunk do
         }
 
   @doc false
+  @doc trace: ["SPEC-0228", "SPEC-1858", "SPEC-1859"]
   @spec changeset(%__MODULE__{}, map()) :: Ecto.Changeset.t()
   def changeset(chunk, attrs) do
     chunk
@@ -91,22 +93,26 @@ defmodule Cake.Books.Chunk do
   end
 
   @doc false
+  @doc trace: ["SPEC-0230", "SPEC-0231"]
   @spec base_query() :: Ecto.Query.t()
   def base_query(), do: from(c in __MODULE__)
 
   @doc false
+  @doc trace: ["SPEC-0267"]
   @spec by_book(Ecto.Query.t(), binary()) :: Ecto.Query.t()
   def by_book(query, parsed_book_id) do
     from c in query, where: c.parsed_book_id == ^parsed_book_id
   end
 
   @doc false
+  @doc trace: ["SPEC-0267"]
   @spec on_page(Ecto.Query.t(), integer()) :: Ecto.Query.t()
   def on_page(query, page_number) do
     from c in query, where: c.page_number == ^page_number
   end
 
   @doc false
+  @doc trace: ["SPEC-0267"]
   @spec within_pages(Ecto.Query.t(), integer(), integer()) :: Ecto.Query.t()
   def within_pages(query, center_page, range) do
     first_page = center_page - range
@@ -118,6 +124,7 @@ defmodule Cake.Books.Chunk do
   end
 
   @doc false
+  @doc trace: ["SPEC-0267"]
   @spec by_section(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_section(query, section_title) do
     from c in query, where: c.section_title == ^section_title
@@ -125,6 +132,8 @@ defmodule Cake.Books.Chunk do
 end
 
 defimpl Cake.Promptable, for: Cake.Books.Chunk do
+  @moduledoc trace: ["SPEC-0276", "SPEC-1264"]
+  @doc trace: ["SPEC-0276", "SPEC-1264"]
   @spec prompt_context(Cake.Books.Chunk.t()) :: String.t()
   def prompt_context(chunk) do
     """
@@ -137,6 +146,7 @@ defimpl Cake.Promptable, for: Cake.Books.Chunk do
 end
 
 defimpl Cake.Citable, for: Cake.Books.Chunk do
+  @moduledoc trace: ["SPEC-1276"]
   alias Cake.Books.ParsedBook
 
   @preview_length 200
@@ -150,6 +160,7 @@ defimpl Cake.Citable, for: Cake.Books.Chunk do
   missing preload at this layer is a caller bug and should crash loudly under
   supervision rather than silently producing garbage metadata.
   """
+  @doc trace: ["SPEC-1276"]
   @spec metadata(Cake.Books.Chunk.t()) :: Cake.Citable.metadata()
   def metadata(%@for{parsed_book: %ParsedBook{} = book} = chunk) do
     %{

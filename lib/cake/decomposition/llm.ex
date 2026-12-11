@@ -12,6 +12,7 @@ defmodule Cake.Decomposition.LLM do
   generation module is injected via the `:generation` opt (defaulting to
   `Cake.Generation.OpenAI`), so tests substitute `Cake.Generation.Mock`.
   """
+  @moduledoc trace: ["SPEC-0173", "SPEC-0427", "SPEC-0429"]
 
   @behaviour Cake.Decomposition
 
@@ -39,9 +40,11 @@ defmodule Cake.Decomposition.LLM do
   against exactly what production sends rather than a copy that could
   drift; the unit test pins the two as identical.
   """
+  @doc trace: ["SPEC-0522", "SPEC-1041", "SPEC-1170"]
   @spec schema() :: map()
   def schema, do: @schema
 
+  @doc trace: ["SPEC-0173", "SPEC-0512", "SPEC-1042"]
   @impl Cake.Decomposition
   @spec decompose(String.t(), keyword()) ::
           {:ok, Result.t()} | {:error, Cake.Decomposition.error_reason()}

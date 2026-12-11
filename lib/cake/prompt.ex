@@ -18,6 +18,7 @@ defmodule Cake.Prompt do
   continue-vs-done classification of a validated reply
   (`parse_ircot_response/1`).
   """
+  @moduledoc trace: ["SPEC-0039", "SPEC-0069", "SPEC-0127"]
 
   use Boundary, top_level?: true, deps: [Cake, Cake.Search], exports: []
 
@@ -78,6 +79,7 @@ defmodule Cake.Prompt do
   `Cake.Search.normalize_and_combine/1` has run) never passes the floor,
   whatever the floor: no score is not a score of zero.
   """
+  @doc trace: ["SPEC-0420", "SPEC-0468", "SPEC-0469"]
   @spec prepare_context([Result.t()], keyword()) ::
           {[indexed_chunk()], context_quality()}
   def prepare_context(scored_results, opts \\ []) when is_list(scored_results) do
@@ -109,6 +111,7 @@ defmodule Cake.Prompt do
   question. With no indexed chunks, the system message is the no-context
   variant instead.
   """
+  @doc trace: ["SPEC-0546", "SPEC-1132", "SPEC-1136"]
   @spec build([indexed_chunk()], String.t(), [String.t()], keyword()) :: [message()]
   def build(indexed_chunks, question, history, opts \\ [])
 
@@ -132,6 +135,7 @@ defmodule Cake.Prompt do
   exchanges (older turns are dropped, not summarized) and discarding a
   trailing unanswered question.
   """
+  @doc trace: ["SPEC-0481", "SPEC-1131", "SPEC-1475"]
   @spec history_messages([String.t()]) :: [message()]
   def history_messages(history) do
     history
@@ -149,6 +153,7 @@ defmodule Cake.Prompt do
   Renders one indexed chunk as a numbered context entry: `[idx] ` followed by
   the retrieval unit's `Cake.Promptable.prompt_context/1`.
   """
+  @doc trace: ["SPEC-0480", "SPEC-1133", "SPEC-1474"]
   @spec format_chunk(indexed_chunk()) :: String.t()
   def format_chunk({idx, %Result{retrieval_unit: unit}}) do
     "[#{idx}] " <> Cake.Promptable.prompt_context(unit)
@@ -158,6 +163,7 @@ defmodule Cake.Prompt do
   The system prompt for a turn that has context: the citation instructions
   followed by the formatted chunks, joined with `---` separators.
   """
+  @doc trace: ["SPEC-0479", "SPEC-1133", "SPEC-1476"]
   @spec system_message_with_context([String.t()]) :: String.t()
   def system_message_with_context(formatted_chunks) do
     context_block = Enum.join(formatted_chunks, "\n---\n")
@@ -185,6 +191,7 @@ defmodule Cake.Prompt do
   #{@default_max_context_tokens}): the oldest pairs are evicted first, and
   with no surviving pairs the output is exactly `build/4`'s.
   """
+  @doc trace: ["SPEC-0471", "SPEC-1136", "SPEC-1483"]
   @spec build_with_prior_answers(
           [indexed_chunk()],
           String.t(),
@@ -212,6 +219,7 @@ defmodule Cake.Prompt do
   evicting the oldest pairs first. A zero budget keeps nothing, even
   pairs that estimate to zero tokens.
   """
+  @doc trace: ["SPEC-0472", "SPEC-1135", "SPEC-1480"]
   @spec fit_answer_pairs([answer_pair()], non_neg_integer()) :: [answer_pair()]
   def fit_answer_pairs(answer_pairs, budget) when is_list(answer_pairs) do
     evict_oldest_until_fit(answer_pairs, budget, &pair_cost/1)
@@ -251,6 +259,7 @@ defmodule Cake.Prompt do
   Crude token estimate: ~#{@chars_per_token} characters per token, rounding
   up. Good enough for context budgeting; not a tokenizer.
   """
+  @doc trace: ["SPEC-0473", "SPEC-1134", "SPEC-1479"]
   @spec estimate_tokens(String.t()) :: non_neg_integer()
   def estimate_tokens(text) when is_binary(text) do
     div(String.length(text) + @chars_per_token - 1, @chars_per_token)
@@ -269,6 +278,7 @@ defmodule Cake.Prompt do
   The driver prompt carries no retrieved context — retrieval serves the
   follow-up questions, not the driver.
   """
+  @doc trace: ["SPEC-0474", "SPEC-1044", "SPEC-1137"]
   @spec self_ask_prompt(String.t(), [answer_pair()], keyword()) :: [message()]
   def self_ask_prompt(question, answer_pairs, opts \\ [])
       when is_binary(question) and is_list(answer_pairs) do
@@ -288,6 +298,7 @@ defmodule Cake.Prompt do
   `parse_self_ask_response/1` classifies by — exactly one follow-up question
   per reply, or the final answer.
   """
+  @doc trace: ["SPEC-0479"]
   @spec self_ask_system_message() :: String.t()
   def self_ask_system_message do
     """
@@ -312,6 +323,7 @@ defmodule Cake.Prompt do
   directly rather than playing the protocol, and that answer is worth
   more than an error.
   """
+  @doc trace: ["SPEC-0475", "SPEC-1138", "SPEC-1486"]
   @spec parse_self_ask_response(String.t()) ::
           {:final, String.t()} | {:follow_up, String.t()}
   def parse_self_ask_response(response) when is_binary(response) do
@@ -355,6 +367,7 @@ defmodule Cake.Prompt do
   and a zero budget keeps nothing — even a step that estimates to zero
   tokens folds no scaffolding in.
   """
+  @doc trace: ["SPEC-0476", "SPEC-1137", "SPEC-1490"]
   @spec ircot_prompt(String.t(), [ircot_step()], keyword()) :: [message()]
   def ircot_prompt(question, steps, opts \\ [])
       when is_binary(question) and is_list(steps) do
@@ -374,6 +387,7 @@ defmodule Cake.Prompt do
   with `retrieval_query` set to `null` when the reasoning is complete.
   `ircot_schema/0` is the matching schema.
   """
+  @doc trace: ["SPEC-0479"]
   @spec ircot_system_message() :: String.t()
   def ircot_system_message do
     """
@@ -392,6 +406,7 @@ defmodule Cake.Prompt do
   loop can extract the next search query — or recognize completion —
   without parsing prose.
   """
+  @doc trace: ["SPEC-0477", "SPEC-1041", "SPEC-2163"]
   @spec ircot_schema() :: map()
   def ircot_schema, do: @ircot_schema
 
@@ -405,6 +420,7 @@ defmodule Cake.Prompt do
   `{:done, reasoning}`, whose reasoning is the model's final answer.
   Both fields are trimmed.
   """
+  @doc trace: ["SPEC-0478", "SPEC-0487", "SPEC-1046"]
   @spec parse_ircot_response(map()) ::
           {:continue, String.t(), String.t()} | {:done, String.t()}
   def parse_ircot_response(%{"reasoning" => reasoning} = parsed) when is_binary(reasoning) do
@@ -460,6 +476,7 @@ defmodule Cake.Prompt do
   `{"sub_questions": [...]}` when it does. `Cake.Decomposition.LLM` pairs this
   with the matching JSON schema and `c:Cake.Generation.complete_json/3`.
   """
+  @doc trace: ["SPEC-0427", "SPEC-0470", "SPEC-0520"]
   @spec decomposition_prompt(String.t()) :: [message()]
   def decomposition_prompt(question) when is_binary(question) do
     [
@@ -473,6 +490,7 @@ defmodule Cake.Prompt do
   (`{"atomic": true}`) or return `sub_questions`, JSON only — the shape
   `Cake.Decomposition.LLM.schema/0` validates.
   """
+  @doc trace: ["SPEC-0479"]
   @spec decomposition_system_message() :: String.t()
   def decomposition_system_message do
     """
@@ -493,6 +511,7 @@ defmodule Cake.Prompt do
   The system prompt for a turn whose `prepare_context/2` quality was `:none`:
   tell the user nothing relevant was found, and do not guess.
   """
+  @doc trace: ["SPEC-0479", "SPEC-2382", "SPEC-2383"]
   @spec system_message_no_context() :: String.t()
   def system_message_no_context do
     """

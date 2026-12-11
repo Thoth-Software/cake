@@ -7,6 +7,7 @@ defmodule Cake.Documents.Hexdocs.Hexdoc do
   `@doc false`: building blocks for `Cake.Documents.Hexdocs`, not part of
   the API.
   """
+  @moduledoc trace: ["SPEC-0009", "SPEC-0010", "SPEC-0063"]
 
   use Cake.Schema
   import Ecto.Query, warn: false
@@ -47,10 +48,12 @@ defmodule Cake.Documents.Hexdocs.Hexdoc do
   the single source of truth for those two attrs: `to_parsed_docs/1` merges
   it into each `ParsedDocument` attrs map it emits.
   """
+  @doc trace: ["SPEC-0283", "SPEC-2081", "SPEC-2084"]
   @spec doc_attrs() :: %{source: String.t(), language: String.t()}
   def doc_attrs(), do: %{source: @source, language: @language}
 
   @doc false
+  @doc trace: ["SPEC-2085", "SPEC-2086"]
   @spec changeset(%__MODULE__{}, map()) :: Ecto.Changeset.t()
   def changeset(hexdoc, attrs) do
     hexdoc
@@ -60,10 +63,12 @@ defmodule Cake.Documents.Hexdocs.Hexdoc do
   end
 
   @doc false
+  @doc trace: ["SPEC-0250", "SPEC-2087"]
   @spec base_query() :: Ecto.Query.t()
   def base_query(), do: from(h in __MODULE__)
 
   @doc false
+  @doc trace: ["SPEC-0250", "SPEC-2087", "SPEC-2089"]
   @spec by_version(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_version(query, version) do
     from h in query,
@@ -71,6 +76,7 @@ defmodule Cake.Documents.Hexdocs.Hexdoc do
   end
 
   @doc false
+  @doc trace: ["SPEC-0250", "SPEC-2088", "SPEC-2089"]
   @spec by_module(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_module(query, module) do
     from h in query,
@@ -87,6 +93,7 @@ defmodule Cake.Documents.Hexdocs.Hexdoc do
   forms in one file) or a parse error yields `[]` with no error — the gap
   tracked as #291.
   """
+  @doc trace: ["SPEC-0112", "SPEC-0251", "SPEC-0252"]
   @spec to_parsed_docs({:ok, %__MODULE__{}} | %__MODULE__{}) :: [map()]
   def to_parsed_docs({:ok, hexdoc}), do: to_parsed_docs(hexdoc)
 

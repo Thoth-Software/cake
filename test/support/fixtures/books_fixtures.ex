@@ -1,7 +1,7 @@
 defmodule Cake.BooksFixtures do
   @moduledoc """
   This module defines test helpers for creating
-  entities via the `Cake.Books` context.
+  `Cake.Books` entities.
   """
 
   @doc """
@@ -35,9 +35,30 @@ defmodule Cake.BooksFixtures do
         total_pages: 42,
         word_count: 42
       })
-      |> Cake.Books.create_parsed_book()
+      |> insert_parsed_book()
 
     parsed_book
+  end
+
+  @doc """
+  Inserts a `Cake.Books.ParsedBook` built from `attrs` through its changeset.
+  """
+  @spec insert_parsed_book(map()) ::
+          {:ok, Cake.Books.ParsedBook.t()} | {:error, Ecto.Changeset.t()}
+  def insert_parsed_book(attrs) do
+    %Cake.Books.ParsedBook{}
+    |> Cake.Books.ParsedBook.changeset(attrs)
+    |> Cake.Repo.insert()
+  end
+
+  @doc """
+  Inserts a `Cake.Books.Chunk` built from `attrs` through its changeset.
+  """
+  @spec insert_chunk(map()) :: {:ok, Cake.Books.Chunk.t()} | {:error, Ecto.Changeset.t()}
+  def insert_chunk(attrs) do
+    %Cake.Books.Chunk{}
+    |> Cake.Books.Chunk.changeset(attrs)
+    |> Cake.Repo.insert()
   end
 
   @doc """
@@ -58,7 +79,7 @@ defmodule Cake.BooksFixtures do
         text: "some text",
         word_count: 42
       })
-      |> Cake.Books.create_chunk()
+      |> insert_chunk()
 
     chunk
   end
@@ -94,7 +115,7 @@ defmodule Cake.BooksFixtures do
         word_count: length(String.split(text)),
         char_count: String.length(text)
       })
-      |> Cake.Books.create_chunk()
+      |> insert_chunk()
 
     chunk
   end

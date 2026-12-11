@@ -32,6 +32,7 @@ defmodule Cake.Books.Pipeline do
   tests included. All five are `@doc false`: not part of the API, and free
   to change with `ingest/4`.
   """
+  @moduledoc trace: ["SPEC-0014", "SPEC-0015", "SPEC-0028"]
 
   import Ecto.Query, only: [from: 2]
 
@@ -142,6 +143,7 @@ defmodule Cake.Books.Pipeline do
   `Pipelines.finalize_ingest/3` — `{:ok, summary}`, or
   `{:error, {:no_items_ingested, summary}}` when nothing made it through.
   """
+  @doc trace: ["SPEC-0030", "SPEC-0222", "SPEC-0233"]
   @spec ingest(atom(), atom(), String.t(), [String.t()]) ::
           {:ok, Pipelines.ingest_summary()}
           | {:error, {:no_items_ingested, Pipelines.ingest_summary()}}
@@ -176,6 +178,7 @@ defmodule Cake.Books.Pipeline do
   Options:
     - :max_sweeps — maximum number of retry passes (default: 2)
   """
+  @doc trace: ["SPEC-0111", "SPEC-0222", "SPEC-0998"]
   @spec ingest_with_sweep(atom(), atom(), String.t(), [String.t()], [{:max_sweeps, integer()}]) ::
           {:ok, Pipelines.ingest_summary()}
           | {:error, {:no_items_ingested, Pipelines.ingest_summary()}}
@@ -234,6 +237,7 @@ defmodule Cake.Books.Pipeline do
   check only refuses a retry called with a model the book was not embedded
   under.
   """
+  @doc trace: ["SPEC-0301", "SPEC-0308", "SPEC-0310"]
   @spec retry(Cake.FailedIngests.FailedIngest.t(), atom(), atom(), String.t()) ::
           {:ok, :retried} | {:error, retry_error()}
   def retry(
@@ -262,6 +266,7 @@ defmodule Cake.Books.Pipeline do
   non-string, non-UTF-8, or NUL-containing key fails the whole run, since it signals a caller bug rather
   than a bad book.
   """
+  @doc trace: ["SPEC-0327", "SPEC-0328", "SPEC-0331"]
   @spec validate_paths([term()]) :: {:ok, [String.t()]} | {:error, :validate_paths, path_error()}
   def validate_paths([]), do: {:error, :validate_paths, :no_paths}
 
@@ -285,6 +290,7 @@ defmodule Cake.Books.Pipeline do
   end
 
   @doc false
+  @doc trace: ["SPEC-0030", "SPEC-0111", "SPEC-0222"]
   @spec load_all_binaries([String.t()], atom(), Pipelines.Context.t()) :: {:ok, Enumerable.t()}
   def load_all_binaries(paths, format_pipeline, ctx) do
     binary_stream =
@@ -298,6 +304,7 @@ defmodule Cake.Books.Pipeline do
   end
 
   @doc false
+  @doc trace: ["SPEC-0030", "SPEC-0111", "SPEC-0222"]
   @spec parse_all_binaries(atom(), Enumerable.t(), Pipelines.Context.t()) :: {:ok, Enumerable.t()}
   def parse_all_binaries(format_pipeline, binary_stream, ctx) do
     books_and_chunks_stream =
@@ -322,6 +329,7 @@ defmodule Cake.Books.Pipeline do
   end
 
   @doc false
+  @doc trace: ["SPEC-1768", "SPEC-1769"]
   @spec persist_books_and_chunks(Enumerable.t(), Pipelines.Context.t(), keyword()) ::
           {:ok, Enumerable.t()}
   def persist_books_and_chunks(books_and_chunks_stream, ctx, opts \\ []) do
@@ -350,6 +358,7 @@ defmodule Cake.Books.Pipeline do
   end
 
   @doc false
+  @doc trace: ["SPEC-1758", "SPEC-1759", "SPEC-1760"]
   @spec munge_persisted_stream({:ok, term()} | {:exit, term()}) ::
           {:ok, {ParsedBook.t(), [Chunk.t()]}} | {:duplicate, ParsedBook.t()} | {:error, any()}
   def munge_persisted_stream(persisted_books_and_chunks) do
@@ -389,6 +398,7 @@ defmodule Cake.Books.Pipeline do
   defp skip_duplicate?(_result), do: false
 
   @doc false
+  @doc trace: ["SPEC-0030", "SPEC-0111", "SPEC-0222"]
   @spec embed_all_chunks(Enumerable.t(), atom(), String.t(), Pipelines.Context.t()) ::
           {:ok, Enumerable.t()}
   def embed_all_chunks(persisted_stream, embedding_service, embedding_model, ctx) do
@@ -439,6 +449,7 @@ defmodule Cake.Books.Pipeline do
   element per indexed chunk: `:indexed`, or the chunk itself when the
   search backend is skipped.
   """
+  @doc trace: ["SPEC-0030", "SPEC-0111", "SPEC-0222"]
   @spec index_books_and_update_statuses(Enumerable.t(), Pipelines.Context.t()) :: Enumerable.t()
   def index_books_and_update_statuses(embedded_books_stream, %Pipelines.Context{} = ctx) do
     collection = ParsedBook.collection_name()

@@ -10,6 +10,7 @@ defmodule Cake.Search.Backend.OpenSearch do
   Owns the translation of `%Cake.Search.Query{}` into the OpenSearch
   bool-query DSL via `to_query_map/1`.
   """
+  @moduledoc trace: ["SPEC-0002", "SPEC-0011", "SPEC-0034"]
 
   @behaviour Cake.Search.Backend
 
@@ -18,6 +19,7 @@ defmodule Cake.Search.Backend.OpenSearch do
 
   @deployment Cake.Search.Deployment
 
+  @doc trace: ["SPEC-0174", "SPEC-2502", "SPEC-2503"]
   @impl Cake.Search.Backend
   @spec search(Query.t()) :: {:ok, [Hit.t()]} | {:error, Cake.Search.Backend.search_error()}
   def search(%Query{} = query) do
@@ -27,6 +29,7 @@ defmodule Cake.Search.Backend.OpenSearch do
     end
   end
 
+  @doc trace: ["SPEC-0174", "SPEC-0344", "SPEC-2504"]
   @impl Cake.Search.Backend
   @spec index_document(String.t(), map(), String.t()) ::
           :ok | {:error, Cake.Search.Backend.search_error()}
@@ -42,6 +45,7 @@ defmodule Cake.Search.Backend.OpenSearch do
     end
   end
 
+  @doc trace: ["SPEC-0174"]
   @impl Cake.Search.Backend
   @spec delete_document(String.t(), String.t()) ::
           :ok | {:error, Cake.Search.Backend.search_error()}
@@ -52,6 +56,7 @@ defmodule Cake.Search.Backend.OpenSearch do
     end
   end
 
+  @doc trace: ["SPEC-0174"]
   @impl Cake.Search.Backend
   @spec create_collection(String.t(), map()) :: :ok | {:error, Cake.Search.Backend.search_error()}
   def create_collection(collection, mapping) do
@@ -61,6 +66,7 @@ defmodule Cake.Search.Backend.OpenSearch do
     end
   end
 
+  @doc trace: ["SPEC-0174"]
   @impl Cake.Search.Backend
   @spec list_collections() :: {:ok, [String.t()]} | {:error, Cake.Search.Backend.search_error()}
   def list_collections do
@@ -73,6 +79,7 @@ defmodule Cake.Search.Backend.OpenSearch do
   Clause lists are reversed to preserve insertion order (builders prepend).
   `min_score` is omitted when nil.
   """
+  @doc trace: ["SPEC-0187", "SPEC-0376", "SPEC-1144"]
   @spec to_query_map(Query.t()) :: map()
   def to_query_map(%Query{} = query) do
     base = %{
@@ -96,6 +103,7 @@ defmodule Cake.Search.Backend.OpenSearch do
   @doc """
   Builds the OpenSearch mapping for a collection based on an Ecto schema.
   """
+  @doc trace: ["SPEC-0192", "SPEC-0381", "SPEC-0382"]
   @spec build_mapping(module()) :: map()
   def build_mapping(schema) do
     embedding = %{

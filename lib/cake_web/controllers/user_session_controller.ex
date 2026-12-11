@@ -17,6 +17,7 @@ defmodule CakeWeb.UserSessionController do
   returns them to `/users/settings`. `delete/2` (`DELETE /users/log_out`)
   logs out and redirects to `/`, logged in or not.
   """
+  @moduledoc trace: ["SPEC-0633", "SPEC-0634", "SPEC-0655"]
 
   use CakeWeb, :controller
 
@@ -26,6 +27,7 @@ defmodule CakeWeb.UserSessionController do
 
   @invalid "Invalid username or password"
 
+  @doc trace: ["SPEC-0633", "SPEC-0634", "SPEC-0655"]
   @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, %{"_action" => "password_updated"} = params) do
     conn
@@ -72,6 +74,7 @@ defmodule CakeWeb.UserSessionController do
     |> redirect(to: ~p"/users/log_in")
   end
 
+  @doc trace: ["SPEC-0633"]
   @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def delete(conn, _params) do
     conn

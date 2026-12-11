@@ -7,6 +7,7 @@ defmodule Cake.Search.Hit do
   result builders) works exclusively with `%Hit{}` — never with
   backend-specific types.
   """
+  @moduledoc trace: ["SPEC-0150", "SPEC-0369", "SPEC-0377"]
 
   @typedoc """
   One backend hit: the document's own `id` (from its source, not the backend's

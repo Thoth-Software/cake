@@ -7,11 +7,13 @@ defmodule CakeWeb.ErrorHTML do
   the app layout: an error can happen before the request has a user or a
   flash, and the shell needs both.
   """
+  @moduledoc trace: ["SPEC-0702", "SPEC-0703", "SPEC-0704"]
   use CakeWeb, :html
 
   @doc """
   Renders the page for the status in `template`'s name, such as `"404.html"`.
   """
+  @doc trace: ["SPEC-0702", "SPEC-0703", "SPEC-0885"]
   @spec render(String.t(), map()) :: Phoenix.LiveView.Rendered.t()
   def render(template, _assigns) do
     assigns = %{

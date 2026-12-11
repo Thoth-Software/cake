@@ -13,6 +13,7 @@ defmodule Cake.Decomposition do
   The first implementation is `Cake.Decomposition.LLM`; `Cake.Decomposition.Mock`
   (Mox) stands in for tests.
   """
+  @moduledoc trace: ["SPEC-0039", "SPEC-0127", "SPEC-0128"]
 
   use Boundary,
     top_level?: true,

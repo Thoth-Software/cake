@@ -5,6 +5,7 @@ defmodule Cake.Documents do
   This module is the `Boundary` anchor for the `Cake.Documents.*` namespace;
   the pipeline behaviour and its implementations live beneath it.
   """
+  @moduledoc trace: ["SPEC-0032", "SPEC-0033", "SPEC-0122"]
 
   use Boundary,
     top_level?: true,

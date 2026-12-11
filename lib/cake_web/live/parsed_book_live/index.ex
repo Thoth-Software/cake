@@ -20,6 +20,7 @@ defmodule CakeWeb.ParsedBookLive.Index do
   breakpoint the Pages and Uploaded columns are hidden and the download link
   is an icon.
   """
+  @moduledoc trace: ["SPEC-0583", "SPEC-0585", "SPEC-0586"]
 
   use CakeWeb, :live_view
 

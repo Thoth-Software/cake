@@ -37,6 +37,7 @@ This file says what you must do when you work on Cake; the README says what thin
 | Work on `Conversation`, `Prompt`, `Generation`, `Responses`, `Citations` or `Decomposition` | `docs/architecture/conversation.md` |
 | Work on `CakeWeb`, `Cake.Accounts`, `Cake.Candidates` or `assets/` | `docs/architecture/web.md` |
 | Create, rename or remove a module, struct, behaviour, protocol, boundary dep or config key | `docs/architecture/inventories.md` |
+| Add a module or public function, or change what one does; add, retire or reject a spec fragment | README, "Spec Traceability"; the `Mix.Tasks.Cake.Trace` moduledoc. Name the fragments with `@doc trace:` / `@moduledoc trace:`; a new fragment takes the register's next free ID, quotes its source at `path:line`, and an ID is never reused |
 | Work on a Dockerfile, `rel/`, `entrypoint.sh` or `Cake.Release` | `docs/architecture/deployment.md` |
 | Give someone a login, create the first admin, or get an admin back in | `docs/runbooks/first-admin.md` |
 | Refactor function bodies; change pattern matching, string/list/map logic, params, arity or exception handling; add a boolean/flag param | `code-anti-patterns.md` + `patterns-and-guards.md` + `docs-tests-and-with.md` |
@@ -55,7 +56,7 @@ The rules in `.claude/rules/` load themselves when you open a file their `paths:
 
 ## Quality Gates
 
-Run `mix precommit` before every push. It runs compile `--force --warnings-as-errors`, `format --check-formatted` and `credo --strict` in the dev env (where the `boundary` compiler runs), then `test --exclude integration` in the test env, and stops at the first failure. Every gate must pass before you present changes: zero warnings, zero credo issues, zero test failures. `mix quality.fast` (compile, credo, unused-deps check; no database) and `mix quality` (the same plus dialyzer) are lighter loops for iteration.
+Run `mix precommit` before every push. It runs compile `--force --warnings-as-errors`, `format --check-formatted`, `credo --strict` and `cake.trace` in the dev env (where the `boundary` compiler runs), then `test --exclude integration` in the test env, and stops at the first failure. Every gate must pass before you present changes: zero warnings, zero credo issues, zero untraced items, zero test failures. `mix quality.fast` (compile, credo, unused-deps check; no database) and `mix quality` (the same plus dialyzer) are lighter loops for iteration.
 
 If the session-start hook printed a line beginning `!!`, fix what it names before trusting a gate.
 
@@ -63,6 +64,7 @@ CI (`.github/workflows/quality.yml`) also runs gates `mix precommit` does not. R
 
 | Gate | Trips when you change |
 |---|---|
+| `mix cake.trace` (in `mix precommit` too) | a module or public function under `lib/`, a `trace` or `trace_exempt` annotation, `docs/spec/fragments.md`, or any line a current or planned fragment quotes: every new item traces to a current or planned fragment, and every such fragment's quote is still in the file it cites (README, "Spec Traceability"). An edit that only moves a quoted line needs no register change; when an edit changes what a quoted line says, retire the fragment and add one with the next free ID |
 | `mix docs --warnings-as-errors` (dev env) | a `@moduledoc`, `@doc` or `@typedoc`, the README, or a file under `docs/architecture/` or `docs/runbooks/` |
 | `mix xref graph --label compile-connected --fail-above 3` | compile-time dependencies between modules |
 | `mix dialyzer` (in `mix quality`) | specs or types |

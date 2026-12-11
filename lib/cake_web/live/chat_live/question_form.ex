@@ -3,6 +3,7 @@ defmodule CakeWeb.ChatLive.QuestionForm do
   Embedded-schema form backing the chat question input. Validates that a
   question and a mode (`:auto` or `:manual`) are present.
   """
+  @moduledoc trace: ["SPEC-0165", "SPEC-0563"]
 
   use Cake.Schema
 
@@ -26,6 +27,7 @@ defmodule CakeWeb.ChatLive.QuestionForm do
   in that order, so a question made only of NUL bytes passes validation and
   comes out as `""`.
   """
+  @doc trace: ["SPEC-2835", "SPEC-2836"]
   @spec changeset(map()) :: Ecto.Changeset.t()
   def changeset(attrs) do
     %__MODULE__{}

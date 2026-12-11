@@ -13,6 +13,7 @@ defmodule Cake.FailedIngests.FailedIngest do
   recorded before the column existed load with `run_id: nil` and are
   historical records outside the run-scoped sweep.
   """
+  @moduledoc trace: ["SPEC-0031", "SPEC-0112", "SPEC-0117"]
 
   use Cake.Schema
   import Ecto.Changeset
@@ -55,6 +56,7 @@ defmodule Cake.FailedIngests.FailedIngest do
         }
 
   @doc false
+  @doc trace: ["SPEC-2146", "SPEC-2147", "SPEC-2150"]
   @spec changeset(%__MODULE__{}, map()) :: Ecto.Changeset.t()
   def changeset(failed_ingest, attrs) do
     failed_ingest

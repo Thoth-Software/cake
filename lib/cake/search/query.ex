@@ -19,6 +19,7 @@ defmodule Cake.Search.Query do
       |> Query.match("GenServer", ["section_title^2", "text"], boost: 0.8)
       |> Query.filter_term("language", "Elixir")
   """
+  @moduledoc trace: ["SPEC-0035", "SPEC-0149", "SPEC-0187"]
 
   @enforce_keys [:index]
   defstruct [:index, :min_score, size: 10, must: [], should: [], filter: []]
@@ -34,6 +35,7 @@ defmodule Cake.Search.Query do
         }
 
   @doc "Creates a new query for the given index. Accepts `:size` and `:min_score` options."
+  @doc trace: ["SPEC-0372", "SPEC-1141", "SPEC-1506"]
   @spec new(String.t(), keyword()) :: t()
   def new(index, opts \\ []) when is_binary(index) do
     %__MODULE__{
@@ -49,6 +51,7 @@ defmodule Cake.Search.Query do
   form OpenSearch accepts (a top-level `ef_search` key is rejected as an
   unknown field).
   """
+  @doc trace: ["SPEC-0373", "SPEC-1505", "SPEC-1508"]
   @spec knn(t(), String.t(), [float()], pos_integer(), keyword()) :: t()
   def knn(%__MODULE__{} = query, field, vector, k, opts \\ [])
       when is_binary(field) and is_list(vector) and is_integer(k) and k > 0 do
@@ -65,6 +68,7 @@ defmodule Cake.Search.Query do
   end
 
   @doc "Appends a multi_match clause to `should`. Accepts a `:boost` option (default 1.0)."
+  @doc trace: ["SPEC-0374", "SPEC-1505", "SPEC-1510"]
   @spec match(t(), String.t(), [String.t()], keyword()) :: t()
   def match(%__MODULE__{} = query, text, fields, opts \\ [])
       when is_binary(text) and is_list(fields) do
@@ -74,6 +78,7 @@ defmodule Cake.Search.Query do
   end
 
   @doc "Appends a term clause to `filter`."
+  @doc trace: ["SPEC-0375", "SPEC-1505", "SPEC-2611"]
   @spec filter_term(t(), String.t(), term()) :: t()
   def filter_term(%__MODULE__{} = query, field, value) when is_binary(field) do
     clause = %{"term" => %{field => value}}
@@ -81,12 +86,14 @@ defmodule Cake.Search.Query do
   end
 
   @doc "Sets the minimum score threshold. Pass `nil` to clear."
+  @doc trace: ["SPEC-0375", "SPEC-1505", "SPEC-1506"]
   @spec min_score(t(), number() | nil) :: t()
   def min_score(%__MODULE__{} = query, score) do
     %{query | min_score: score}
   end
 
   @doc "Sets the maximum number of results to return."
+  @doc trace: ["SPEC-0375", "SPEC-1505", "SPEC-1506"]
   @spec size(t(), pos_integer()) :: t()
   def size(%__MODULE__{} = query, size) when is_integer(size) and size > 0 do
     %{query | size: size}

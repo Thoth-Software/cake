@@ -50,7 +50,7 @@ defmodule Cake.Documents.Hexdocs.PipelineTest do
       assert second_run == []
 
       # Only one row exists in the DB (not duplicated)
-      all = Cake.Documents.Hexdocs.list_hexdocs()
+      all = Cake.Repo.all(Cake.Documents.Hexdocs.Hexdoc)
       kernel_rows = Enum.filter(all, &(&1.module == "Kernel.ex" and &1.version == "1.0.0"))
       assert length(kernel_rows) == 1
     end
