@@ -54,6 +54,7 @@ defmodule CakeWeb.ChatLive do
   there is a mouse, it also puts the cursor back in the question box when the
   box returns after an answer.
   """
+  @moduledoc trace: ["SPEC-0156", "SPEC-0195", "SPEC-0439"]
 
   use CakeWeb, :live_view
 

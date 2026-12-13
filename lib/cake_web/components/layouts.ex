@@ -3,6 +3,7 @@ defmodule CakeWeb.Layouts do
   This module holds layouts and related functionality
   used by your application.
   """
+  @moduledoc trace: ["SPEC-0689", "SPEC-0690", "SPEC-0691"]
   use CakeWeb, :html
 
   alias Cake.Accounts.User
@@ -45,6 +46,7 @@ defmodule CakeWeb.Layouts do
 
       <Layouts.app flash={@flash} current_user={@current_user} width={:wide}>
   """
+  @doc trace: ["SPEC-0689", "SPEC-0690", "SPEC-0691"]
   attr :flash, :map, required: true, doc: "the map of flash messages"
 
   attr :current_user, :any,
@@ -189,6 +191,7 @@ defmodule CakeWeb.Layouts do
 
       <.flash_group flash={@flash} />
   """
+  @doc trace: ["SPEC-0714", "SPEC-0941", "SPEC-2722"]
   attr :flash, :map, required: true, doc: "the map of flash messages"
   attr :id, :string, default: "flash-group", doc: "the optional id of flash container"
 
@@ -237,6 +240,7 @@ defmodule CakeWeb.Layouts do
 
   See <head> in root.html.heex which applies the theme before page load.
   """
+  @doc trace: ["SPEC-0715", "SPEC-0788", "SPEC-0789"]
   @spec theme_toggle(map()) :: Phoenix.LiveView.Rendered.t()
   def theme_toggle(assigns) do
     ~H"""

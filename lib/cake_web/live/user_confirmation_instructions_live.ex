@@ -8,6 +8,7 @@ defmodule CakeWeb.UserConfirmationInstructionsLive do
   not, confirmed or not, and whatever the delivery returns, the page
   answers with the same flash and a redirect to `/`.
   """
+  @moduledoc trace: ["SPEC-0669", "SPEC-0670", "SPEC-0686"]
 
   use CakeWeb, :live_view
 

@@ -19,6 +19,7 @@ defmodule CakeWeb.Admin.UserLive.Index do
   open pages are sent to the log-in page
   (`CakeWeb.UserAuth.end_live_sessions/1`).
   """
+  @moduledoc trace: ["SPEC-0608", "SPEC-0609", "SPEC-0610"]
 
   use CakeWeb, :live_view
 

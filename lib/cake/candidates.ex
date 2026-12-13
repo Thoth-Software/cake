@@ -11,6 +11,7 @@ defmodule Cake.Candidates do
   are, so they round-trip cleanly through the HTML selection form, which
   always hands ids back as strings.
   """
+  @moduledoc trace: ["SPEC-0130", "SPEC-0132", "SPEC-0184"]
 
   use Boundary, top_level?: true, deps: [Cake, Cake.Search], exports: []
 
@@ -34,6 +35,7 @@ defmodule Cake.Candidates do
   `id` — preserving first-seen document order and within-document result
   order.
   """
+  @doc trace: ["SPEC-1125", "SPEC-1429", "SPEC-1441"]
   @spec group_by_document([Result.t()]) :: grouped()
   def group_by_document(results) when is_list(results) do
     results
@@ -65,6 +67,7 @@ defmodule Cake.Candidates do
   `results` must not be empty: the title and the preview are the first
   result's.
   """
+  @doc trace: ["SPEC-1127", "SPEC-1869", "SPEC-1870"]
   @spec document_metadata([Result.t(), ...]) :: %{
           title: String.t() | nil,
           preview: String.t(),
@@ -98,6 +101,7 @@ defmodule Cake.Candidates do
   end
 
   @doc "Expands selected document ids into the chunk ids of every result in those groups."
+  @doc trace: ["SPEC-1126", "SPEC-1433", "SPEC-1866"]
   @spec expand_to_chunk_ids([doc_id()], grouped()) :: [String.t()]
   def expand_to_chunk_ids(selected_doc_ids, grouped) do
     lookup = Map.new(grouped)
@@ -110,6 +114,7 @@ defmodule Cake.Candidates do
   end
 
   @doc "All chunk ids across every group."
+  @doc trace: ["SPEC-0562", "SPEC-1126", "SPEC-1432"]
   @spec all_chunk_ids(grouped()) :: [String.t()]
   def all_chunk_ids(grouped) do
     Enum.flat_map(grouped, fn {_doc_id, results} ->

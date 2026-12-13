@@ -15,6 +15,7 @@ defmodule Cake.Search do
   belongs in the backend. If it's math on data already in memory, it
   belongs here.
   """
+  @moduledoc trace: ["SPEC-0033", "SPEC-0034", "SPEC-0037"]
 
   use Boundary,
     top_level?: true,
@@ -55,22 +56,27 @@ defmodule Cake.Search do
   @default_expand_offset 2
 
   @doc "The default number of hits a query asks for (the `:size` opt)."
+  @doc trace: ["SPEC-0362", "SPEC-2667"]
   @spec default_size() :: pos_integer()
   def default_size, do: @default_size
 
   @doc "The default `k` of the k-NN clause (the `:k` opt)."
+  @doc trace: ["SPEC-0363", "SPEC-2668"]
   @spec default_k() :: pos_integer()
   def default_k, do: @default_k
 
   @doc "The default `ef_search` of the k-NN clause (the `:ef_search` opt)."
+  @doc trace: ["SPEC-0364", "SPEC-2669"]
   @spec default_ef_search() :: pos_integer()
   def default_ef_search, do: @default_ef_search
 
   @doc "The default boost on a hybrid query's keyword clause (the `:keyword_weight` opt)."
+  @doc trace: ["SPEC-0365", "SPEC-2670"]
   @spec default_keyword_weight() :: float()
   def default_keyword_weight, do: @default_keyword_weight
 
   @doc "The default neighbor window `search_chunks_with_context/5` expands each hit by."
+  @doc trace: ["SPEC-0366"]
   @spec default_expand_offset() :: non_neg_integer()
   def default_expand_offset, do: @default_expand_offset
 
@@ -81,6 +87,7 @@ defmodule Cake.Search do
   `:size`, `:k`, `:ef_search`, `:keyword_weight`, `:fields`. `embedding` may be
   nil for keyword-only search.
   """
+  @doc trace: ["SPEC-0353", "SPEC-0354", "SPEC-0360"]
   @spec search_chunks(search_type(), String.t(), [float()] | nil, search_opts()) ::
           search_result()
   def search_chunks(search_type, keywords, embedding \\ nil, opts \\ []) do
@@ -107,6 +114,7 @@ defmodule Cake.Search do
   stays on the retrieval unit (`Chunk` and `ParsedDocument` carry their own
   `embedding_model`).
   """
+  @doc trace: ["SPEC-0353", "SPEC-0359", "SPEC-0366"]
   @spec search_chunks_with_context(
           search_type(),
           String.t(),
@@ -135,6 +143,7 @@ defmodule Cake.Search do
   end
 
   @doc "Alias of `search_chunks/4`, with the same signature. Nothing in `lib/` or `test/` calls it."
+  @doc trace: ["SPEC-0353", "SPEC-0354", "SPEC-0360"]
   @spec search_docs(search_type(), String.t(), [float()] | nil, search_opts()) ::
           search_result()
   def search_docs(search_type, keywords, embedding \\ nil, opts \\ []) do
@@ -148,6 +157,7 @@ defmodule Cake.Search do
   Returns a float in [-1.0, 1.0]. Returns 0.0 if either vector is
   a zero vector (to avoid division by zero).
   """
+  @doc trace: ["SPEC-0361", "SPEC-2622", "SPEC-2623"]
   @spec cosine_similarity([float()], [float()]) :: float()
   def cosine_similarity(vec_a, vec_b) do
     {dot, mag_sq_a, mag_sq_b} =
@@ -165,6 +175,7 @@ defmodule Cake.Search do
   Populates `cosine_score` on each Result by comparing the unit's embedding
   to the query embedding. Units with nil embeddings receive cosine_score: 0.0.
   """
+  @doc trace: ["SPEC-0361", "SPEC-0419", "SPEC-1241"]
   @spec score_results([Result.t()], [float()]) :: [Result.t()]
   def score_results(results, query_embedding) when is_list(results) do
     Enum.map(results, fn %Result{retrieval_unit: unit} = result ->
@@ -188,6 +199,7 @@ defmodule Cake.Search do
   0.5 * normalized_backend_score + 0.5 * normalized_cosine_score. When every
   value in a set is equal, a single result included, each normalizes to 1.0.
   """
+  @doc trace: ["SPEC-0361", "SPEC-0419", "SPEC-1241"]
   @spec normalize_and_combine([Result.t()]) :: [Result.t()]
   def normalize_and_combine(results) when is_list(results) do
     {os_min, os_max} = backend_score_bounds(results)
@@ -211,6 +223,7 @@ defmodule Cake.Search do
   @doc """
   Sorts results by relevance_score descending.
   """
+  @doc trace: ["SPEC-0361", "SPEC-0544", "SPEC-2640"]
   @spec sort_by_relevance([Result.t()]) :: [Result.t()]
   def sort_by_relevance(results) when is_list(results) do
     Enum.sort_by(results, & &1.relevance_score, :desc)

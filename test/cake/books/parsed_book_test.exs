@@ -3,7 +3,6 @@ defmodule Cake.Books.ParsedBookTest do
 
   import Cake.BooksFixtures
 
-  alias Cake.Books
   alias Cake.Books.ParsedBook
 
   describe "Cake.GDS contract" do
@@ -24,7 +23,7 @@ defmodule Cake.Books.ParsedBookTest do
       book = parsed_book_fixture()
 
       {:ok, chunk_a} =
-        Books.create_chunk(%{
+        Cake.BooksFixtures.insert_chunk(%{
           parsed_book_id: book.id,
           text: "alpha",
           chunk_index: 0,
@@ -33,7 +32,7 @@ defmodule Cake.Books.ParsedBookTest do
         })
 
       {:ok, chunk_b} =
-        Books.create_chunk(%{
+        Cake.BooksFixtures.insert_chunk(%{
           parsed_book_id: book.id,
           text: "beta",
           chunk_index: 1,
@@ -57,7 +56,7 @@ defmodule Cake.Books.ParsedBookTest do
       chunks =
         for idx <- 0..4 do
           {:ok, chunk} =
-            Books.create_chunk(%{
+            Cake.BooksFixtures.insert_chunk(%{
               parsed_book_id: book.id,
               text: "chunk #{idx}",
               chunk_index: idx,
@@ -80,7 +79,7 @@ defmodule Cake.Books.ParsedBookTest do
       chunks =
         for idx <- 0..4 do
           {:ok, chunk} =
-            Books.create_chunk(%{
+            Cake.BooksFixtures.insert_chunk(%{
               parsed_book_id: book.id,
               text: "chunk #{idx}",
               chunk_index: idx,

@@ -18,6 +18,7 @@ defmodule Cake.Books.Adapters do
   `CakeWeb.UploadLive`), to aid human readability when browsing the storage
   backend directly.
   """
+  @moduledoc trace: ["SPEC-0061", "SPEC-0064", "SPEC-0121"]
 
   @typedoc """
   A storage key as `build_key/3` produces it:
@@ -53,6 +54,7 @@ defmodule Cake.Books.Adapters do
   The configured storage adapter: `config :cake, :book_storage_adapter`,
   defaulting to `Cake.Books.Adapters.Disk`.
   """
+  @doc trace: ["SPEC-1720"]
   @spec adapter() :: module()
   def adapter do
     Application.get_env(:cake, :book_storage_adapter, Cake.Books.Adapters.Disk)
@@ -62,6 +64,7 @@ defmodule Cake.Books.Adapters do
   The tenant segment of storage keys: `config :cake, :book_storage_tenant`,
   defaulting to `"default"`.
   """
+  @doc trace: ["SPEC-0206"]
   @spec tenant() :: String.t()
   def tenant do
     Application.get_env(:cake, :book_storage_tenant, "default")
@@ -76,6 +79,7 @@ defmodule Cake.Books.Adapters do
   do, the S3 adapter does not, and `CakeWeb.UploadLive` writes the keys it
   generates without checking them.
   """
+  @doc trace: ["SPEC-0176", "SPEC-1671"]
   @spec build_key(String.t(), String.t(), String.t()) :: key()
   def build_key(tenant \\ tenant(), gds, unique_id) do
     "cake-documents/#{tenant}/#{gds}/#{unique_id}"
@@ -91,6 +95,7 @@ defmodule Cake.Books.Adapters do
   the root, and legacy rows carry path-shaped keys. Request-facing code
   checks this before touching storage; `Disk` checks it again itself.
   """
+  @doc trace: ["SPEC-0601", "SPEC-1671", "SPEC-1672"]
   @spec valid_key?(term()) :: boolean()
   def valid_key?(key) when is_binary(key) do
     String.trim(key) != "" and not String.contains?(key, <<0>>) and

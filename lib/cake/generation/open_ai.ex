@@ -18,6 +18,7 @@ defmodule Cake.Generation.OpenAI do
   to route HTTP through `Req.Test` for stubbed responses. Production config
   should omit it.
   """
+  @moduledoc trace: ["SPEC-0051", "SPEC-0127", "SPEC-0172"]
 
   @behaviour Cake.Generation
 
@@ -26,6 +27,7 @@ defmodule Cake.Generation.OpenAI do
   @default_timeout 60_000
   @default_max_retries 3
 
+  @doc trace: ["SPEC-0172", "SPEC-1040", "SPEC-1464"]
   @impl Cake.Generation
   @spec complete(Cake.Generation.messages(), Cake.Generation.model(), keyword()) ::
           {:ok, Cake.Generation.completion()} | {:error, Cake.Generation.error_reason()}
@@ -61,6 +63,7 @@ defmodule Cake.Generation.OpenAI do
     result
   end
 
+  @doc trace: ["SPEC-0172", "SPEC-1041", "SPEC-1463"]
   @impl Cake.Generation
   @spec complete_json(
           Cake.Generation.messages(),

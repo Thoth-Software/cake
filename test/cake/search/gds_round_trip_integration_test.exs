@@ -72,7 +72,7 @@ defmodule Cake.Search.GDSRoundTripIntegrationTest do
     test "a chunk the server rejects is recorded as a FailedIngest under its id",
          %{collection: collection, book: book} do
       {:ok, bad} =
-        Cake.Books.create_chunk(%{
+        Cake.BooksFixtures.insert_chunk(%{
           parsed_book_id: book.id,
           chunk_index: 99,
           text: "wrong dimension",

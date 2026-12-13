@@ -2,6 +2,7 @@ defmodule Cake.Documents.ParsedDocuments do
   @moduledoc """
   The ParsedDocuments context.
   """
+  @moduledoc trace: ["SPEC-0219"]
 
   import Ecto.Query, warn: false
 
@@ -11,54 +12,22 @@ defmodule Cake.Documents.ParsedDocuments do
   @doc """
   Returns the list of parsed documents.
   """
+  @doc trace: ["SPEC-2271"]
   @spec list_parsed_documents() :: [ParsedDocument.t()]
   def list_parsed_documents do
     Repo.all(ParsedDocument)
   end
 
   @doc """
-  Gets a single parsed document.
-  Raises `Ecto.NoResultsError` if the document does not exist.
-  """
-  @spec get_parsed_document!(binary()) :: ParsedDocument.t()
-  def get_parsed_document!(id), do: Repo.get!(ParsedDocument, id)
-
-  @doc """
-  Creates a parsed document.
-  """
-  @spec create_parsed_document(map()) :: {:ok, ParsedDocument.t()} | {:error, Ecto.Changeset.t()}
-  def create_parsed_document(attrs \\ %{}) do
-    %ParsedDocument{}
-    |> ParsedDocument.changeset(attrs)
-    |> Repo.insert()
-  end
-
-  @doc """
   Updates a parsed document.
   """
+  @doc trace: ["SPEC-0299", "SPEC-0302", "SPEC-2117"]
   @spec update_parsed_document(ParsedDocument.t(), map()) ::
           {:ok, ParsedDocument.t()} | {:error, Ecto.Changeset.t()}
   def update_parsed_document(%ParsedDocument{} = parsed_document, attrs) do
     parsed_document
     |> ParsedDocument.changeset(attrs)
     |> Repo.update()
-  end
-
-  @doc """
-  Deletes a parsed document.
-  """
-  @spec delete_parsed_document(ParsedDocument.t()) ::
-          {:ok, ParsedDocument.t()} | {:error, Ecto.Changeset.t()}
-  def delete_parsed_document(%ParsedDocument{} = parsed_document) do
-    Repo.delete(parsed_document)
-  end
-
-  @doc """
-  Returns an `%Ecto.Changeset{}` for tracking parsed document changes.
-  """
-  @spec change_parsed_document(ParsedDocument.t(), map()) :: Ecto.Changeset.t()
-  def change_parsed_document(%ParsedDocument{} = parsed_document, attrs \\ %{}) do
-    ParsedDocument.changeset(parsed_document, attrs)
   end
 
   @doc """
@@ -72,6 +41,7 @@ defmodule Cake.Documents.ParsedDocuments do
   parse stage emits bare attrs, and the pipeline persists them one at a
   time.
   """
+  @doc trace: ["SPEC-2116"]
   @spec create_parsed_docs!({:ok, [map()]}) :: Enumerable.t()
   def create_parsed_docs!({:ok, parsed_docs_list}) do
     Cake.TaskSupervisor
@@ -96,6 +66,7 @@ defmodule Cake.Documents.ParsedDocuments do
   Query logging is off: this runs once per function clause the parse stage
   emits.
   """
+  @doc trace: ["SPEC-0030", "SPEC-0216", "SPEC-0217"]
   @spec create_parsed_doc!(map()) :: ParsedDocument.t()
   def create_parsed_doc!(attrs) do
     %ParsedDocument{}
@@ -107,6 +78,7 @@ defmodule Cake.Documents.ParsedDocuments do
   Applies attrs to an existing `ParsedDocument` and updates it, raising on an
   invalid changeset. Query logging is off, as for `create_parsed_doc!/1`.
   """
+  @doc trace_exempt: :needs_spec
   @spec update_parsed_doc!(ParsedDocument.t(), map()) :: ParsedDocument.t()
   def update_parsed_doc!(%ParsedDocument{} = parsed_document, attrs) do
     parsed_document
@@ -117,6 +89,7 @@ defmodule Cake.Documents.ParsedDocuments do
   @doc """
   Returns true if a parsed document with the given natural key already exists.
   """
+  @doc trace: ["SPEC-0219", "SPEC-2280", "SPEC-2281"]
   @spec parsed_doc_exists?(String.t(), String.t(), String.t(), String.t()) :: boolean()
   def parsed_doc_exists?(source, version, package, title) do
     ParsedDocument.base_query()
@@ -127,6 +100,7 @@ defmodule Cake.Documents.ParsedDocuments do
   end
 
   @doc "All parsed documents for a `language` and `version`."
+  @doc trace_exempt: :needs_spec
   @spec by_language_and_version(String.t(), String.t()) :: [ParsedDocument.t()]
   def by_language_and_version(language, version) do
     ParsedDocument.base_query()
@@ -136,6 +110,7 @@ defmodule Cake.Documents.ParsedDocuments do
   end
 
   @doc "All parsed documents for a `source` (for example `\"hexdocs\"`) and `version`."
+  @doc trace_exempt: :needs_spec
   @spec by_source_and_version(String.t(), String.t()) :: [ParsedDocument.t()]
   def by_source_and_version(source, version) do
     ParsedDocument.base_query()
@@ -150,6 +125,7 @@ defmodule Cake.Documents.ParsedDocuments do
   Used by the `Cake.GDS` `load_from_hits/1` callback on `ParsedDocument`.
   Preserves hit order so downstream ranking is respected.
   """
+  @doc trace: ["SPEC-2110", "SPEC-2568"]
   @spec load_from_hits([Cake.Search.Hit.t()]) :: [ParsedDocument.t()]
   def load_from_hits(hits) when is_list(hits) do
     ids = Enum.map(hits, fn hit -> hit.id end)

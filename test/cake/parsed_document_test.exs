@@ -15,39 +15,7 @@ defmodule Cake.ParsedDocumentTest do
       assert ParsedDocuments.list_parsed_documents() == [parsed_documents]
     end
 
-    test "get_parsed_documents!/1 returns the parsed_documents with given id" do
-      parsed_documents = parsed_documents_fixture()
-      assert ParsedDocuments.get_parsed_document!(parsed_documents.id) == parsed_documents
-    end
-
-    test "create_parsed_documents/1 with valid data creates a parsed_documents" do
-      valid_attrs = %{
-        title: "some title",
-        package: "some package",
-        version: "some version",
-        core: true,
-        url: "some url",
-        text: "some text",
-        source: "some source"
-      }
-
-      assert {:ok, %ParsedDocument{} = parsed_documents} =
-               ParsedDocuments.create_parsed_document(valid_attrs)
-
-      assert parsed_documents.title == "some title"
-      assert parsed_documents.package == "some package"
-      assert parsed_documents.version == "some version"
-      assert parsed_documents.core == true
-      assert parsed_documents.url == "some url"
-      assert parsed_documents.text == "some text"
-      assert parsed_documents.source == "some source"
-    end
-
-    test "create_parsed_documents/1 with invalid data returns error changeset" do
-      assert {:error, %Ecto.Changeset{}} = ParsedDocuments.create_parsed_document(@invalid_attrs)
-    end
-
-    test "create_parsed_documents/1 without text returns error changeset" do
+    test "ParsedDocument.changeset/2 without text returns an error changeset" do
       # text is the embedded content; persisting a textless doc would let the
       # pipeline "embed" nothing. It must be required.
       attrs = %{
@@ -59,7 +27,8 @@ defmodule Cake.ParsedDocumentTest do
         core: true
       }
 
-      assert {:error, changeset} = ParsedDocuments.create_parsed_document(attrs)
+      changeset = ParsedDocument.changeset(%ParsedDocument{}, attrs)
+      refute changeset.valid?
       assert %{text: ["can't be blank"]} = errors_on(changeset)
     end
 
@@ -92,21 +61,7 @@ defmodule Cake.ParsedDocumentTest do
       assert {:error, %Ecto.Changeset{}} =
                ParsedDocuments.update_parsed_document(parsed_documents, @invalid_attrs)
 
-      assert parsed_documents == ParsedDocuments.get_parsed_document!(parsed_documents.id)
-    end
-
-    test "delete_parsed_documents/1 deletes the parsed_documents" do
-      parsed_documents = parsed_documents_fixture()
-      assert {:ok, %ParsedDocument{}} = ParsedDocuments.delete_parsed_document(parsed_documents)
-
-      assert_raise Ecto.NoResultsError, fn ->
-        ParsedDocuments.get_parsed_document!(parsed_documents.id)
-      end
-    end
-
-    test "change_parsed_documents/1 returns a parsed_documents changeset" do
-      parsed_documents = parsed_documents_fixture()
-      assert %Ecto.Changeset{} = ParsedDocuments.change_parsed_document(parsed_documents)
+      assert parsed_documents == Repo.get!(ParsedDocument, parsed_documents.id)
     end
   end
 

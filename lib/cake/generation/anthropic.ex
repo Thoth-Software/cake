@@ -7,9 +7,11 @@ defmodule Cake.Generation.Anthropic do
   (2) a decision on whether to use the Messages API directly or via a
   library like `:anthropix`.
   """
+  @moduledoc trace: ["SPEC-0127", "SPEC-0172", "SPEC-0494"]
 
   @behaviour Cake.Generation
 
+  @doc trace: ["SPEC-0172", "SPEC-2157", "SPEC-2158"]
   @impl Cake.Generation
   @spec complete(
           Cake.Generation.messages(),
@@ -21,6 +23,7 @@ defmodule Cake.Generation.Anthropic do
     {:error, {:provider_error, "Cake.Generation.Anthropic not implemented"}}
   end
 
+  @doc trace: ["SPEC-0172", "SPEC-2159", "SPEC-2160"]
   @impl Cake.Generation
   @spec complete_json(
           Cake.Generation.messages(),

@@ -11,6 +11,7 @@ defmodule Cake.Search.Deployment do
   lists and creates the collections by calling
   `Cake.Search.Backend.OpenSearch` directly.
   """
+  @moduledoc trace: ["SPEC-0036", "SPEC-0052", "SPEC-0124"]
 
   use Snap.Cluster, otp_app: :cake
 
@@ -25,6 +26,7 @@ defmodule Cake.Search.Deployment do
   Doing it here rather than in the config files covers every config the
   cluster is ever started with, a test's replacement included.
   """
+  @doc trace: ["SPEC-0390", "SPEC-2576", "SPEC-2577"]
   @spec init(keyword()) :: {:ok, keyword()}
   def init(config), do: {:ok, Cake.Search.HTTPClient.wrap(config)}
 
@@ -53,6 +55,7 @@ defmodule Cake.Search.Deployment do
       rejected mapping): the pass raises. Trying again would get the same
       answer.
   """
+  @doc trace: ["SPEC-0381", "SPEC-0384", "SPEC-0385"]
   @spec create_missing_collections([{module(), module()}]) ::
           :ok | {:error, {String.t(), Snap.HTTPClient.Error.t()}}
   def create_missing_collections(collections) when is_list(collections) do
@@ -95,6 +98,7 @@ defmodule Cake.Search.Deployment do
   refuses. Callers with their own list (integration tests, for one) pass it
   here and never touch the `:search_collections` config.
   """
+  @doc trace: ["SPEC-0388", "SPEC-0983", "SPEC-2540"]
   @spec create_collections_unless_exist(pid(), [{module(), module()}]) :: :ok
   def create_collections_unless_exist(pid, collections)
       when is_pid(pid) and is_list(collections) do
@@ -112,6 +116,7 @@ defmodule Cake.Search.Deployment do
   Keeping this list in config (rather than naming the GDS modules here) keeps
   the search layer from depending on the ingestion contexts.
   """
+  @doc trace: ["SPEC-0381", "SPEC-0396", "SPEC-2501"]
   @spec collections() :: [{module(), module()}]
   def collections do
     Application.get_env(:cake, :search_collections, [])

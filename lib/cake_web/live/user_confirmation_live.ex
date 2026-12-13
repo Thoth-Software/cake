@@ -7,6 +7,7 @@ defmodule CakeWeb.UserConfirmationLive do
   logs nobody in. A token it refuses gets an error flash, unless the
   visitor is logged in as a confirmed user, who gets no message.
   """
+  @moduledoc trace: ["SPEC-0671", "SPEC-0682"]
 
   use CakeWeb, :live_view
 

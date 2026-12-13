@@ -37,6 +37,7 @@ defmodule Cake.Books.Adapters.S3 do
   streaming via `ExAws.S3.download_file/4` or multipart reads may be
   warranted in the future.
   """
+  @moduledoc trace: ["SPEC-0051", "SPEC-0176", "SPEC-1003"]
 
   @behaviour Cake.Books.Adapters
 
@@ -45,6 +46,7 @@ defmodule Cake.Books.Adapters.S3 do
     Application.fetch_env!(:cake, :book_storage_s3_bucket)
   end
 
+  @doc trace: ["SPEC-0176", "SPEC-1656", "SPEC-1657"]
   @impl Cake.Books.Adapters
   @spec read(Cake.Books.Adapters.key()) :: {:ok, binary()} | {:error, term()}
   def read(key) do
@@ -54,6 +56,7 @@ defmodule Cake.Books.Adapters.S3 do
     end
   end
 
+  @doc trace: ["SPEC-0176", "SPEC-1656", "SPEC-1657"]
   @impl Cake.Books.Adapters
   @spec write(Cake.Books.Adapters.key(), binary()) :: :ok | {:error, term()}
   def write(key, binary) do
@@ -63,6 +66,7 @@ defmodule Cake.Books.Adapters.S3 do
     end
   end
 
+  @doc trace: ["SPEC-0176", "SPEC-1003", "SPEC-1659"]
   @impl Cake.Books.Adapters
   @spec exists?(Cake.Books.Adapters.key()) :: boolean()
   def exists?(key) do
@@ -72,6 +76,7 @@ defmodule Cake.Books.Adapters.S3 do
     end
   end
 
+  @doc trace: ["SPEC-0176", "SPEC-1663", "SPEC-1664"]
   @impl Cake.Books.Adapters
   @spec delete(Cake.Books.Adapters.key()) :: :ok | {:error, term()}
   def delete(key) do

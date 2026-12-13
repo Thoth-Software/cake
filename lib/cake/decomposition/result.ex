@@ -38,6 +38,7 @@ defmodule Cake.Decomposition.Result do
   programming (or upstream parsing) error, not a runtime condition to
   limp past.
   """
+  @moduledoc trace: ["SPEC-0164", "SPEC-0173", "SPEC-0181"]
 
   @typedoc """
   How a question was decomposed: `:none` (atomic), `:flat`, `:sequential`,
@@ -80,6 +81,7 @@ defmodule Cake.Decomposition.Result do
   is not the index of another entry, or the dependency graph contains a
   cycle.
   """
+  @doc trace: ["SPEC-0181", "SPEC-0516", "SPEC-0517"]
   @spec new(String.t(), [String.t() | entry()]) :: t()
   def new(original_question, sub_questions \\ [])
 
@@ -125,6 +127,7 @@ defmodule Cake.Decomposition.Result do
   Total for any `Result` built by `new/2`, which rejects cyclic graphs;
   raises `ArgumentError` on a hand-rolled struct whose graph cycles.
   """
+  @doc trace: ["SPEC-0181", "SPEC-0517", "SPEC-1118"]
   @spec topological_order(t()) :: [{non_neg_integer(), entry()}]
   def topological_order(%__MODULE__{question_index: question_index}) do
     question_index

@@ -27,6 +27,7 @@ defmodule Cake.Search.Provenance do
   `embedding_model`); comparing the two says whether a result's vector
   score compared like with like.
   """
+  @moduledoc trace: ["SPEC-0124", "SPEC-0153", "SPEC-0154"]
 
   @typedoc """
   The search conditions a `Cake.Search.Result` was found under; the moduledoc

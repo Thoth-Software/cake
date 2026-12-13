@@ -21,6 +21,7 @@ defmodule Cake.Documents.ParsedDocument do
   `by_version/2`) are `@doc false`: building blocks for
   `Cake.Documents.ParsedDocuments`, not part of the API.
   """
+  @moduledoc trace: ["SPEC-0008", "SPEC-0011", "SPEC-0013"]
 
   use Cake.Schema
   use Cake.GDS
@@ -29,14 +30,17 @@ defmodule Cake.Documents.ParsedDocument do
 
   # Cake.GDS callbacks
 
+  @doc trace: ["SPEC-2108"]
   @impl Cake.GDS
   @spec collection_name() :: String.t()
   def collection_name, do: "docs"
 
+  @doc trace: ["SPEC-2109"]
   @impl Cake.GDS
   @spec search_fields() :: [String.t()]
   def search_fields, do: ["title^3", "text"]
 
+  @doc trace: ["SPEC-2110", "SPEC-2568"]
   @impl Cake.GDS
   @spec load_from_hits([Cake.Search.Hit.t()]) :: [struct()]
   defdelegate load_from_hits(hits), to: Cake.Documents.ParsedDocuments
@@ -112,6 +116,7 @@ defmodule Cake.Documents.ParsedDocument do
         }
 
   @doc false
+  @doc trace: ["SPEC-3120"]
   @spec changeset(%__MODULE__{}, map()) :: Ecto.Changeset.t()
   def changeset(parsed_doc, attrs \\ %{}) do
     parsed_doc
@@ -138,10 +143,12 @@ defmodule Cake.Documents.ParsedDocument do
   end
 
   @doc false
+  @doc trace: ["SPEC-0219", "SPEC-2280"]
   @spec base_query() :: Ecto.Query.t()
   def base_query(), do: from(p in __MODULE__)
 
   @doc false
+  @doc trace: ["SPEC-0219", "SPEC-2280"]
   @spec by_version(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_version(query, version) do
     from h in query,
@@ -149,6 +156,7 @@ defmodule Cake.Documents.ParsedDocument do
   end
 
   @doc false
+  @doc trace_exempt: :needs_spec
   @spec by_language(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_language(query, language) do
     from h in query,
@@ -156,6 +164,7 @@ defmodule Cake.Documents.ParsedDocument do
   end
 
   @doc false
+  @doc trace: ["SPEC-0248"]
   @spec by_source(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_source(query, source) do
     from h in query,
@@ -164,6 +173,8 @@ defmodule Cake.Documents.ParsedDocument do
 end
 
 defimpl Cake.Promptable, for: Cake.Documents.ParsedDocument do
+  @moduledoc trace: ["SPEC-0276", "SPEC-1264"]
+  @doc trace: ["SPEC-0276", "SPEC-1264"]
   @spec prompt_context(Cake.Documents.ParsedDocument.t()) :: String.t()
   def prompt_context(doc) do
     "Package: #{doc.package} | Function: #{doc.title}\n" <>
@@ -173,8 +184,10 @@ defimpl Cake.Promptable, for: Cake.Documents.ParsedDocument do
 end
 
 defimpl Cake.Citable, for: Cake.Documents.ParsedDocument do
+  @moduledoc trace: ["SPEC-1276"]
   @preview_length 200
 
+  @doc trace: ["SPEC-1276"]
   @spec metadata(Cake.Documents.ParsedDocument.t()) :: Cake.Citable.metadata()
   def metadata(doc) do
     %{

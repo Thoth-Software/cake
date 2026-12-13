@@ -2,6 +2,7 @@ defmodule Cake.Accounts do
   @moduledoc """
   The Accounts context.
   """
+  @moduledoc trace: ["SPEC-0042", "SPEC-0131", "SPEC-0132"]
 
   use Boundary, top_level?: true, deps: [Cake], exports: [User]
 
@@ -26,6 +27,7 @@ defmodule Cake.Accounts do
       nil
 
   """
+  @doc trace: ["SPEC-0780", "SPEC-0781", "SPEC-1536"]
   @spec get_user_by_email(String.t()) :: User.t() | nil
   def get_user_by_email(email) when is_binary(email) do
     Repo.get_by(User, email: email)
@@ -43,6 +45,7 @@ defmodule Cake.Accounts do
       nil
 
   """
+  @doc trace: ["SPEC-1538", "SPEC-1539", "SPEC-1540"]
   @spec get_user_by_email_and_password(String.t(), String.t()) :: User.t() | nil
   def get_user_by_email_and_password(email, password)
       when is_binary(email) and is_binary(password) do
@@ -74,6 +77,7 @@ defmodule Cake.Accounts do
       nil
 
   """
+  @doc trace: ["SPEC-1541", "SPEC-1542", "SPEC-1543"]
   @spec get_user_by_username_and_password(String.t(), String.t()) :: User.t() | nil
   def get_user_by_username_and_password(username, password)
       when is_binary(username) and is_binary(password) do
@@ -100,6 +104,7 @@ defmodule Cake.Accounts do
       ** (Ecto.NoResultsError)
 
   """
+  @doc trace: ["SPEC-1545", "SPEC-1546", "SPEC-1636"]
   @spec get_user!(binary()) :: User.t()
   def get_user!(id), do: Repo.get!(User, id)
 
@@ -120,6 +125,7 @@ defmodule Cake.Accounts do
       nil
 
   """
+  @doc trace: ["SPEC-1547", "SPEC-1548"]
   @spec get_user(term()) :: User.t() | nil
   def get_user(id) do
     case Ecto.UUID.cast(id) do
@@ -140,6 +146,7 @@ defmodule Cake.Accounts do
       [%User{}, ...]
 
   """
+  @doc trace: ["SPEC-1635", "SPEC-1636"]
   @spec list_users() :: [User.t()]
   def list_users do
     Repo.all(from u in User, order_by: [asc: u.username, asc: u.id])
@@ -159,6 +166,7 @@ defmodule Cake.Accounts do
       {:error, %Ecto.Changeset{}}
 
   """
+  @doc trace: ["SPEC-1515", "SPEC-1549", "SPEC-1550"]
   @spec register_user(map()) :: {:ok, User.t()} | {:error, Ecto.Changeset.t()}
   def register_user(attrs) do
     %User{role: :member}
@@ -197,6 +205,7 @@ defmodule Cake.Accounts do
       {:error, %Ecto.Changeset{}}
 
   """
+  @doc trace: ["SPEC-0617", "SPEC-0673", "SPEC-0738"]
   @spec create_user(map()) :: {:ok, User.t()} | {:error, Ecto.Changeset.t()}
   def create_user(attrs) do
     %User{}
@@ -218,6 +227,7 @@ defmodule Cake.Accounts do
       %Ecto.Changeset{data: %User{}}
 
   """
+  @doc trace: ["SPEC-1652", "SPEC-1653"]
   @spec change_user_creation(User.t(), map()) :: Ecto.Changeset.t()
   def change_user_creation(%User{} = user, attrs \\ %{}) do
     User.creation_changeset(user, attrs,
@@ -287,6 +297,7 @@ defmodule Cake.Accounts do
       {:error, :last_confirmed_admin}
 
   """
+  @doc trace: ["SPEC-0613", "SPEC-0675", "SPEC-0676"]
   @spec set_user_confirmed(User.t() | :operator, User.t(), boolean()) ::
           {:ok, User.t()} | {:error, :own_account | :last_confirmed_admin}
   def set_user_confirmed(%User{id: id}, %User{id: id}, false), do: {:error, :own_account}
@@ -351,6 +362,7 @@ defmodule Cake.Accounts do
       {:error, %Ecto.Changeset{}}
 
   """
+  @doc trace: ["SPEC-0618", "SPEC-0726", "SPEC-1637"]
   @spec update_user(User.t(), map()) ::
           {:ok, User.t()}
           | {:error, :last_admin | :last_confirmed_admin | Ecto.Changeset.t()}
@@ -376,6 +388,7 @@ defmodule Cake.Accounts do
       %Ecto.Changeset{data: %User{}}
 
   """
+  @doc trace: ["SPEC-1650", "SPEC-1651"]
   @spec change_user(User.t(), map()) :: Ecto.Changeset.t()
   def change_user(%User{} = user, attrs \\ %{}) do
     User.update_changeset(user, attrs, validate_username: false, validate_email: false)
@@ -420,6 +433,7 @@ defmodule Cake.Accounts do
       {:error, :last_confirmed_admin}
 
   """
+  @doc trace: ["SPEC-0726", "SPEC-0782", "SPEC-1584"]
   @spec update_user_role(User.t(), atom() | String.t()) ::
           {:ok, User.t()}
           | {:error, :last_admin | :last_confirmed_admin | Ecto.Changeset.t()}
@@ -517,6 +531,7 @@ defmodule Cake.Accounts do
       {:error, :last_confirmed_admin}
 
   """
+  @doc trace: ["SPEC-0687", "SPEC-0726", "SPEC-0822"]
   @spec delete_user(User.t()) ::
           {:ok, User.t()} | {:error, :last_admin | :last_confirmed_admin}
   def delete_user(%User{} = user) do
@@ -659,6 +674,7 @@ defmodule Cake.Accounts do
       %Ecto.Changeset{data: %User{}}
 
   """
+  @doc trace: ["SPEC-1595", "SPEC-1596"]
   @spec change_user_registration(User.t(), map()) :: Ecto.Changeset.t()
   def change_user_registration(%User{} = user, attrs \\ %{}) do
     User.registration_changeset(user, attrs,
@@ -679,6 +695,7 @@ defmodule Cake.Accounts do
       %Ecto.Changeset{data: %User{}}
 
   """
+  @doc trace: ["SPEC-1597"]
   @spec change_user_email(User.t(), map()) :: Ecto.Changeset.t()
   def change_user_email(user, attrs \\ %{}) do
     User.email_changeset(user, attrs, validate_email: false)
@@ -697,6 +714,7 @@ defmodule Cake.Accounts do
       {:error, %Ecto.Changeset{}}
 
   """
+  @doc trace: ["SPEC-1598", "SPEC-1599", "SPEC-1600"]
   @spec apply_user_email(User.t(), String.t(), map()) ::
           {:ok, User.t()} | {:error, Ecto.Changeset.t()}
   def apply_user_email(user, password, attrs) do
@@ -716,6 +734,7 @@ defmodule Cake.Accounts do
   exists, whether they were deleted before the call or while it was under
   way (see `delete_user/1`, "Concurrency"): the link is no longer good.
   """
+  @doc trace: ["SPEC-1605", "SPEC-1606", "SPEC-1607"]
   @spec update_user_email(User.t(), String.t()) :: :ok | :error
   def update_user_email(user, token) do
     context = "change:#{user.email}"
@@ -758,6 +777,7 @@ defmodule Cake.Accounts do
       {:error, :gone}
 
   """
+  @doc trace: ["SPEC-1604"]
   @spec deliver_user_update_email_instructions(User.t(), String.t(), (String.t() -> String.t())) ::
           {:ok, map()} | {:error, :gone}
   def deliver_user_update_email_instructions(%User{} = user, current_email, update_email_url_fun)
@@ -778,6 +798,7 @@ defmodule Cake.Accounts do
       %Ecto.Changeset{data: %User{}}
 
   """
+  @doc trace: ["SPEC-1609", "SPEC-1610"]
   @spec change_user_password(User.t(), map()) :: Ecto.Changeset.t()
   def change_user_password(user, attrs \\ %{}) do
     User.password_changeset(user, attrs, hash_password: false)
@@ -803,6 +824,7 @@ defmodule Cake.Accounts do
       {:error, :gone}
 
   """
+  @doc trace: ["SPEC-1611", "SPEC-1612", "SPEC-1613"]
   @spec update_user_password(User.t(), String.t(), map()) ::
           {:ok, User.t()} | {:error, :gone | Ecto.Changeset.t()}
   def update_user_password(user, password, attrs) do
@@ -851,6 +873,7 @@ defmodule Cake.Accounts do
       {:error, :gone}
 
   """
+  @doc trace: ["SPEC-1616"]
   @spec generate_user_session_token(User.t()) :: {:ok, binary()} | {:error, :gone}
   def generate_user_session_token(user) do
     {token, user_token} = UserToken.build_session_token(user)
@@ -876,6 +899,7 @@ defmodule Cake.Accounts do
   @doc """
   Gets the user with the given signed token.
   """
+  @doc trace: ["SPEC-1617", "SPEC-1618", "SPEC-1619"]
   @spec get_user_by_session_token(binary()) :: User.t() | nil
   def get_user_by_session_token(token) do
     {:ok, query} = UserToken.verify_session_token_query(token)
@@ -885,6 +909,7 @@ defmodule Cake.Accounts do
   @doc """
   Deletes the session token.
   """
+  @doc trace: ["SPEC-1620"]
   @spec delete_user_session_token(binary()) :: :ok
   def delete_user_session_token(token) do
     Repo.delete_all(UserToken.by_token_and_context_query(token, "session"))
@@ -913,6 +938,7 @@ defmodule Cake.Accounts do
       {:error, :gone}
 
   """
+  @doc trace: ["SPEC-1621"]
   @spec deliver_user_confirmation_instructions(User.t(), (String.t() -> String.t())) ::
           {:ok, map()} | {:error, :already_confirmed | :gone}
   def deliver_user_confirmation_instructions(%User{} = user, confirmation_url_fun)
@@ -939,6 +965,7 @@ defmodule Cake.Accounts do
   exists, whether they were deleted before the call or while it was under
   way (see `delete_user/1`, "Concurrency"): the link is no longer good.
   """
+  @doc trace: ["SPEC-1622", "SPEC-1623", "SPEC-1624"]
   @spec confirm_user(binary()) :: {:ok, User.t()} | :error
   def confirm_user(token) do
     with {:ok, query} <- UserToken.verify_email_token_query(token, "confirm"),
@@ -978,6 +1005,7 @@ defmodule Cake.Accounts do
       {:error, :gone}
 
   """
+  @doc trace: ["SPEC-1625"]
   @spec deliver_user_reset_password_instructions(User.t(), (String.t() -> String.t())) ::
           {:ok, map()} | {:error, :gone}
   def deliver_user_reset_password_instructions(%User{} = user, reset_password_url_fun)
@@ -1004,6 +1032,7 @@ defmodule Cake.Accounts do
       nil
 
   """
+  @doc trace: ["SPEC-1626", "SPEC-1627", "SPEC-1628"]
   @spec get_user_by_reset_password_token(binary()) :: User.t() | nil
   def get_user_by_reset_password_token(token) do
     with {:ok, query} <- UserToken.verify_email_token_query(token, "reset_password"),
@@ -1034,6 +1063,7 @@ defmodule Cake.Accounts do
       {:error, :gone}
 
   """
+  @doc trace: ["SPEC-0619", "SPEC-0820", "SPEC-1629"]
   @spec reset_user_password(User.t(), map()) ::
           {:ok, User.t()} | {:error, :gone | Ecto.Changeset.t()}
   def reset_user_password(user, attrs) do

@@ -4,6 +4,7 @@ defmodule Cake.Conversation.Events do
 
   Topic convention: `"conversation:\#{conversation_id}"`
   """
+  @moduledoc trace: ["SPEC-0127", "SPEC-0440", "SPEC-0450"]
 
   @typedoc """
   A finished turn, as `Cake.Responses` processed it: the final response text
@@ -40,6 +41,7 @@ defmodule Cake.Conversation.Events do
   `Cake.Conversation` broadcasts every event here and `CakeWeb.ChatLive`
   subscribes to it.
   """
+  @doc trace: ["SPEC-0450"]
   @spec topic(String.t()) :: String.t()
   def topic(conversation_id), do: "conversation:#{conversation_id}"
 end

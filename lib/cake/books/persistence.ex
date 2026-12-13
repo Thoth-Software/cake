@@ -24,6 +24,7 @@ defmodule Cake.Books.Persistence do
   logic (hash dedup, `Ecto.Multi`, bulk `insert_all` with a count check) used
   by `Cake.Books.Pipeline`, not generic record management.
   """
+  @moduledoc trace: ["SPEC-0224", "SPEC-0225", "SPEC-0226"]
 
   import Ecto.Query, warn: false
 
@@ -66,6 +67,7 @@ defmodule Cake.Books.Persistence do
   `chunk_index` order, with every vector not produced by `embedding_model`
   cleared (on the returned rows and the stored ones).
   """
+  @doc trace: ["SPEC-0225", "SPEC-0226", "SPEC-0227"]
   @spec persist_books_and_chunks(
           {ParsedBook.t(), [Chunk.t()]} | {term(), term()},
           String.t()
@@ -151,6 +153,7 @@ defmodule Cake.Books.Persistence do
   retry can meet a winner that is still in flight, which the lookup then
   treats as a book to resume.
   """
+  @doc trace: ["SPEC-0228"]
   @spec insert_books_and_chunks(ParsedBook.t(), [Chunk.t()], String.t()) ::
           {:ok, {ParsedBook.t(), [Chunk.t()]}}
           | {:duplicate, ParsedBook.t()}

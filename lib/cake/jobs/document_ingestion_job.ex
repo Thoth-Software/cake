@@ -43,6 +43,7 @@ defmodule Cake.Jobs.DocumentIngestionJob do
         "text-embedding-ada-002"
       )
   """
+  @moduledoc trace: ["SPEC-0284", "SPEC-1000"]
 
   use Oban.Worker,
     queue: :default,
@@ -117,6 +118,7 @@ defmodule Cake.Jobs.DocumentIngestionJob do
       ...> })
       {:ok, %Oban.Job{}}
   """
+  @doc trace: ["SPEC-2223", "SPEC-2224", "SPEC-2225"]
   @spec enqueue(map()) :: {:ok, Oban.Job.t()} | {:error, Ecto.Changeset.t()}
   def enqueue(%{source_pipeline: source_pipeline} = args) when is_atom(source_pipeline) do
     args
@@ -152,6 +154,7 @@ defmodule Cake.Jobs.DocumentIngestionJob do
       ...> )
       {:ok, %Oban.Job{}}
   """
+  @doc trace: ["SPEC-0284", "SPEC-2226", "SPEC-2227"]
   @spec enqueue_for_version(atom(), atom(), {integer(), integer(), integer()}, String.t()) ::
           {:ok, Oban.Job.t()} | {:error, Ecto.Changeset.t()}
   def enqueue_for_version(

@@ -16,6 +16,7 @@ defmodule CakeWeb do
   below. Instead, define additional modules and import
   those modules here.
   """
+  @moduledoc trace: ["SPEC-0002", "SPEC-0003", "SPEC-0041"]
 
   use Boundary,
     deps: [
@@ -29,9 +30,11 @@ defmodule CakeWeb do
     ],
     exports: [Endpoint, Telemetry]
 
+  @doc trace: ["SPEC-0074"]
   @spec static_paths() :: [String.t()]
   def static_paths, do: ~w(assets fonts images robots.txt)
 
+  @doc trace_exempt: :scaffolding
   @spec router() :: Macro.t()
   def router do
     quote do
@@ -44,6 +47,7 @@ defmodule CakeWeb do
     end
   end
 
+  @doc trace_exempt: :scaffolding
   @spec channel() :: Macro.t()
   def channel do
     quote do
@@ -51,6 +55,7 @@ defmodule CakeWeb do
     end
   end
 
+  @doc trace_exempt: :scaffolding
   @spec controller() :: Macro.t()
   def controller do
     quote do
@@ -64,6 +69,7 @@ defmodule CakeWeb do
     end
   end
 
+  @doc trace_exempt: :scaffolding
   @spec live_view() :: Macro.t()
   def live_view do
     quote do
@@ -73,6 +79,7 @@ defmodule CakeWeb do
     end
   end
 
+  @doc trace_exempt: :scaffolding
   @spec live_component() :: Macro.t()
   def live_component do
     quote do
@@ -82,6 +89,7 @@ defmodule CakeWeb do
     end
   end
 
+  @doc trace_exempt: :scaffolding
   @spec html() :: Macro.t()
   def html do
     quote do
@@ -115,6 +123,7 @@ defmodule CakeWeb do
     end
   end
 
+  @doc trace_exempt: :scaffolding
   @spec verified_routes() :: Macro.t()
   def verified_routes do
     quote do
@@ -128,6 +137,7 @@ defmodule CakeWeb do
   @doc """
   When used, dispatch to the appropriate controller/live_view/etc.
   """
+  @doc trace_exempt: :scaffolding
   defmacro __using__(which) when is_atom(which) do
     apply(__MODULE__, which, [])
   end

@@ -9,6 +9,7 @@ defmodule CakeWeb.UserLoginLive do
   so the page links to `/users/confirm`, which sends the confirmation
   instructions again.
   """
+  @moduledoc trace: ["SPEC-0650", "SPEC-0654", "SPEC-0657"]
 
   use CakeWeb, :live_view
 

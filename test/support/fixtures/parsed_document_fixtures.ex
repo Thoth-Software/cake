@@ -1,7 +1,7 @@
 defmodule Cake.ParsedDocumentFixtures do
   @moduledoc """
   This module defines test helpers for creating
-  entities via the `Cake.Documents.ParsedDocuments` context.
+  `Cake.Documents.ParsedDocument` entities.
   """
 
   @doc """
@@ -20,7 +20,8 @@ defmodule Cake.ParsedDocumentFixtures do
         version: "some version",
         source: "some source"
       })
-      |> Cake.Documents.ParsedDocuments.create_parsed_document()
+      |> then(&Cake.Documents.ParsedDocument.changeset(%Cake.Documents.ParsedDocument{}, &1))
+      |> Cake.Repo.insert()
 
     parsed_documents
   end

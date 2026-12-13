@@ -6,6 +6,7 @@ defmodule Cake.Embeddings.Behaviour do
   embeddings — for records at ingestion time and for user questions at
   query time alike.
   """
+  @moduledoc trace: ["SPEC-0171", "SPEC-0340", "SPEC-0405"]
 
   @typedoc """
   Result of a successful embedding call.

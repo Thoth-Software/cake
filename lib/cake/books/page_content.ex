@@ -3,6 +3,7 @@ defmodule Cake.Books.PageContent do
   Elixir-side struct for the Rust NIF's PageContent.
   Rustler decodes into this automatically via NifStruct.
   """
+  @moduledoc trace: ["SPEC-0161"]
 
   @typedoc "One extracted page: its page number and text."
   @type t :: %__MODULE__{

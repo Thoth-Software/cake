@@ -35,6 +35,7 @@ defprotocol Cake.Citable do
   responsibility to preload. Implementations should let missing associations
   crash rather than returning degraded output.
   """
+  @moduledoc trace: ["SPEC-0026", "SPEC-0116", "SPEC-0117"]
 
   @typedoc "The five-key map `metadata/1` returns; `metadata/1` describes each key."
   @type metadata :: %{
@@ -54,6 +55,7 @@ defprotocol Cake.Citable do
   (a map for anything GDS-specific). `Cake.Responses.build_citation_map/1`
   stores it per prompt index, and the chat UI renders it.
   """
+  @doc trace: ["SPEC-1276"]
   @spec metadata(t) :: metadata()
   def metadata(citable)
 end

@@ -2,6 +2,7 @@ defmodule Cake.FailedIngests do
   @moduledoc """
   The FailedIngests context.
   """
+  @moduledoc trace: ["SPEC-0117"]
 
   import Ecto.Query, warn: false
   alias Cake.Repo
@@ -17,6 +18,7 @@ defmodule Cake.FailedIngests do
       [%FailedIngest{}, ...]
 
   """
+  @doc trace: ["SPEC-2144"]
   @spec list_failed_ingests() :: [FailedIngest.t()]
   def list_failed_ingests do
     Repo.all(FailedIngest)
@@ -25,6 +27,7 @@ defmodule Cake.FailedIngests do
   @doc """
   Returns all non-fatal FailedIngest records recorded by one ingest run.
   """
+  @doc trace: ["SPEC-0143", "SPEC-0238", "SPEC-0240"]
   @spec list_failed_ingests_for_run(Ecto.UUID.t()) :: [FailedIngest.t()]
   def list_failed_ingests_for_run(run_id) do
     Repo.all(
@@ -49,6 +52,7 @@ defmodule Cake.FailedIngests do
       ** (Ecto.NoResultsError)
 
   """
+  @doc trace: ["SPEC-2145"]
   @spec get_failed_ingest!(binary()) :: FailedIngest.t()
   def get_failed_ingest!(id), do: Repo.get!(FailedIngest, id)
 
@@ -64,6 +68,7 @@ defmodule Cake.FailedIngests do
       {:error, %Ecto.Changeset{}}
 
   """
+  @doc trace: ["SPEC-2146", "SPEC-2147", "SPEC-2148"]
   @spec create_failed_ingest(map()) :: {:ok, FailedIngest.t()} | {:error, Ecto.Changeset.t()}
   def create_failed_ingest(attrs \\ %{}) do
     %FailedIngest{}
@@ -83,6 +88,7 @@ defmodule Cake.FailedIngests do
       {:error, %Ecto.Changeset{}}
 
   """
+  @doc trace: ["SPEC-2150", "SPEC-2151"]
   @spec update_failed_ingest(FailedIngest.t(), map()) ::
           {:ok, FailedIngest.t()} | {:error, Ecto.Changeset.t()}
   def update_failed_ingest(%FailedIngest{} = failed_ingest, attrs) do
@@ -103,6 +109,7 @@ defmodule Cake.FailedIngests do
       {:error, %Ecto.Changeset{}}
 
   """
+  @doc trace: ["SPEC-2152"]
   @spec delete_failed_ingest(FailedIngest.t()) ::
           {:ok, FailedIngest.t()} | {:error, Ecto.Changeset.t()}
   def delete_failed_ingest(%FailedIngest{} = failed_ingest) do
@@ -118,6 +125,7 @@ defmodule Cake.FailedIngests do
       %Ecto.Changeset{data: %FailedIngest{}}
 
   """
+  @doc trace: ["SPEC-2153"]
   @spec change_failed_ingest(FailedIngest.t(), map()) :: Ecto.Changeset.t()
   def change_failed_ingest(%FailedIngest{} = failed_ingest, attrs \\ %{}) do
     FailedIngest.changeset(failed_ingest, attrs)

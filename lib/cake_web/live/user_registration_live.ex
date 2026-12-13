@@ -20,6 +20,7 @@ defmodule CakeWeb.UserRegistrationLive do
   switched off (`config :swoosh, local: false` in `config/prod.exs`), and
   a delivery is expected to exit instead, with the same result (#367).
   """
+  @moduledoc trace: ["SPEC-0658", "SPEC-0659", "SPEC-0660"]
 
   use CakeWeb, :live_view
 

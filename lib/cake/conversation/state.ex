@@ -31,6 +31,7 @@ defmodule Cake.Conversation.State do
   ends, whether it completed, failed or crashed; every other invalid transition crashes the GenServer (no
   defensive clauses).
   """
+  @moduledoc trace: ["SPEC-0110", "SPEC-0157", "SPEC-0160"]
 
   @typedoc "The turn state machine's states; the moduledoc gives the transitions."
   @type state_name :: :idle | :retrieving | :awaiting_selection | :generating

@@ -12,6 +12,7 @@ defmodule Cake.Responses.Behaviour do
   but valid Results. Warnings (e.g., hallucinated citations the LLM
   invented) surface in `Result.warnings` rather than short-circuiting.
   """
+  @moduledoc trace: ["SPEC-0175", "SPEC-0501"]
 
   alias Cake.Responses.Result
 

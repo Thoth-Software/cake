@@ -43,6 +43,7 @@ defmodule CakeWeb.Admin.UserLive.Form do
   (in a hook, in the template, in LiveView itself) still prints the event.
   Closing that for every page is #399.
   """
+  @moduledoc trace: ["SPEC-0617", "SPEC-0618", "SPEC-0619"]
 
   use CakeWeb, :live_view
 

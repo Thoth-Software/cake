@@ -6,6 +6,7 @@ defmodule Cake do
   citation parsing, and failed-ingest persistence). It depends on nothing
   internal; contexts depend on it, never the other way around.
   """
+  @moduledoc trace: ["SPEC-0001", "SPEC-0026", "SPEC-0027"]
 
   use Boundary,
     deps: [],

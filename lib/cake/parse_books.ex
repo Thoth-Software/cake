@@ -3,6 +3,7 @@ defmodule Cake.ParseBooks do
   Rustler NIF wrapper around the `parsebooks` crate. Exposes `extract_pdf/1`,
   which extracts per-page text and metadata from a PDF binary.
   """
+  @moduledoc trace: ["SPEC-0028", "SPEC-0117", "SPEC-0762"]
 
   use Rustler, otp_app: :cake, crate: "parsebooks"
 
@@ -16,6 +17,7 @@ defmodule Cake.ParseBooks do
   malformed PDF is an error tuple, never a crash; the contract is pinned against
   the fixture PDFs by `Cake.ParseBooksTest` in the `integration` CI job.
   """
+  @doc trace: ["SPEC-0762", "SPEC-0865", "SPEC-0985"]
   @spec extract_pdf(binary()) :: {:ok, Cake.Books.PdfExtraction.t()} | {:error, String.t()}
   def extract_pdf(_binary), do: :erlang.nif_error(:nif_not_loaded)
 end

@@ -3,6 +3,7 @@ defmodule Cake.Citations do
   Parses `[N]` markers from LLM response text and resolves them against a
   chunk_map built from `Cake.Citable` metadata.
   """
+  @moduledoc trace: ["SPEC-0039", "SPEC-0117", "SPEC-0182"]
 
   require Logger
 
@@ -35,6 +36,7 @@ defmodule Cake.Citations do
   visibility, but the returned list is what callers should use to surface
   warnings to end users.
   """
+  @doc trace: ["SPEC-0182", "SPEC-0505", "SPEC-1119"]
   @spec extract(String.t(), map()) :: {[citation()], [non_neg_integer()]}
   def extract(response_text, chunk_map) do
     all_indices =

@@ -25,6 +25,7 @@ defmodule Mix.Tasks.Cake.Nif.Check do
   needs only the compiled code, and starting the application here would
   race a running Phoenix server for its port.
   """
+  @moduledoc trace: ["SPEC-3122"]
 
   use Boundary, top_level?: true, deps: [Cake]
   use Mix.Task
@@ -67,6 +68,7 @@ defmodule Mix.Tasks.Cake.Nif.Check do
   reaches the extractor, and an extractor `{:error, reason}` is reported
   with its reason.
   """
+  @doc trace: ["SPEC-3101", "SPEC-3102", "SPEC-3103"]
   @spec check(Path.t(), extractor()) :: {:ok, summary()} | {:error, String.t()}
   def check(path, extractor) when is_binary(path) and is_function(extractor, 1) do
     with {:ok, binary} <- read(path),
@@ -76,6 +78,7 @@ defmodule Mix.Tasks.Cake.Nif.Check do
   end
 
   @doc "The one-line report `run/1` prints for a summary."
+  @doc trace: ["SPEC-3106", "SPEC-3107"]
   @spec format(summary()) :: String.t()
   def format(%{
         path: path,

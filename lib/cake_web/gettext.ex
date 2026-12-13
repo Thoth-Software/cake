@@ -21,5 +21,6 @@ defmodule CakeWeb.Gettext do
 
   See the [Gettext Docs](https://hexdocs.pm/gettext) for detailed usage.
   """
+  @moduledoc trace_exempt: :scaffolding
   use Gettext.Backend, otp_app: :cake
 end

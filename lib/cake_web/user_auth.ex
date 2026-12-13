@@ -5,6 +5,7 @@ defmodule CakeWeb.UserAuth do
   `on_mount` hooks that guard routes by authentication state and, for the
   admin area, by role.
   """
+  @moduledoc trace: ["SPEC-0042", "SPEC-0622", "SPEC-0637"]
 
   use CakeWeb, :verified_routes
 
@@ -47,6 +48,7 @@ defmodule CakeWeb.UserAuth do
   caller's: `CakeWeb.UserSessionController` answers as for a wrong
   username or password.
   """
+  @doc trace: ["SPEC-3065", "SPEC-3066", "SPEC-3067"]
   @spec log_in_user(Plug.Conn.t(), User.t(), map()) :: {:ok, Plug.Conn.t()} | {:error, :gone}
   def log_in_user(conn, user, params \\ %{}) do
     with {:ok, token} <- Accounts.generate_user_session_token(user) do
@@ -97,6 +99,7 @@ defmodule CakeWeb.UserAuth do
 
   It clears all session data for safety. See renew_session.
   """
+  @doc trace: ["SPEC-0633"]
   @spec log_out_user(Plug.Conn.t()) :: Plug.Conn.t()
   def log_out_user(conn) do
     user_token = get_session(conn, :user_token)
@@ -115,6 +118,7 @@ defmodule CakeWeb.UserAuth do
   Authenticates the user by looking into the session
   and remember me token.
   """
+  @doc trace: ["SPEC-0637", "SPEC-3073", "SPEC-3074"]
   @spec fetch_current_user(Plug.Conn.t(), keyword()) :: Plug.Conn.t()
   def fetch_current_user(conn, _opts) do
     {user_token, conn} = ensure_user_token(conn)
@@ -184,6 +188,7 @@ defmodule CakeWeb.UserAuth do
         live "/profile", ProfileLive, :index
       end
   """
+  @doc trace: ["SPEC-0638", "SPEC-3078", "SPEC-3079"]
 
   @spec on_mount(atom(), map(), map(), map()) :: {:halt, map()} | {:cont, map()}
   def on_mount(:mount_current_user, _params, session, socket) do
@@ -343,6 +348,7 @@ defmodule CakeWeb.UserAuth do
   others were deleted. That is `Cake.Accounts`'s to close, not this
   function's.
   """
+  @doc trace: ["SPEC-0622", "SPEC-0644", "SPEC-0684"]
   @spec end_live_sessions(User.t()) :: :ok
   def end_live_sessions(%User{id: id}) do
     Phoenix.PubSub.broadcast(Cake.PubSub, sessions_topic(id), {__MODULE__, :sessions_ended})
@@ -384,6 +390,7 @@ defmodule CakeWeb.UserAuth do
   @doc """
   Used for routes that require the user to not be authenticated.
   """
+  @doc trace: ["SPEC-0638", "SPEC-3086", "SPEC-3087"]
   @spec redirect_if_user_is_authenticated(Plug.Conn.t(), keyword()) :: Plug.Conn.t()
   def redirect_if_user_is_authenticated(conn, _opts) do
     if conn.assigns[:current_user] do
@@ -402,6 +409,7 @@ defmodule CakeWeb.UserAuth do
   at log-in, by `CakeWeb.UserSessionController`; taking a confirmation back
   does not end the sessions the user already has (#401).
   """
+  @doc trace: ["SPEC-0638", "SPEC-3088", "SPEC-3089"]
   @spec require_authenticated_user(Plug.Conn.t(), keyword()) :: Plug.Conn.t()
   def require_authenticated_user(conn, _opts) do
     if conn.assigns[:current_user] do
@@ -427,6 +435,7 @@ defmodule CakeWeb.UserAuth do
   The role is the one on `conn.assigns.current_user`, which
   `fetch_current_user/2` reads from the database on every request.
   """
+  @doc trace: ["SPEC-0638", "SPEC-0639", "SPEC-0642"]
   @spec require_admin(Plug.Conn.t(), keyword()) :: Plug.Conn.t()
   def require_admin(conn, opts) do
     case conn.assigns[:current_user] do

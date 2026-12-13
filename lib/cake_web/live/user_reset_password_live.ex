@@ -11,6 +11,7 @@ defmodule CakeWeb.UserResetPasswordLive do
   token that is no longer good: submitting the form gets the answer a
   refused token gets when the page opens.
   """
+  @moduledoc trace: ["SPEC-0667", "SPEC-0668", "SPEC-0682"]
 
   use CakeWeb, :live_view
 

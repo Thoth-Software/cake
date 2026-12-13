@@ -9,6 +9,7 @@ defmodule Cake.Embeddings do
   having different shapes, so each provider would get an `embed/3` clause
   of its own. There is one today, for OpenAI.
   """
+  @moduledoc trace: ["SPEC-0033", "SPEC-0037", "SPEC-0040"]
 
   @behaviour Cake.Embeddings.Behaviour
 
@@ -22,6 +23,7 @@ defmodule Cake.Embeddings do
   vector under `attrs.embedding` — or `{:error, message}` on a transport
   or API failure.
   """
+  @doc trace: ["SPEC-0171", "SPEC-0404", "SPEC-1039"]
   @impl Cake.Embeddings.Behaviour
   @spec embed(atom(), map(), String.t()) ::
           {:ok, Cake.Embeddings.Behaviour.embedding_result()} | {:error, String.t()}

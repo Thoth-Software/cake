@@ -31,6 +31,7 @@ defmodule Cake.Books.ZipExtractor do
   resource-fork and directory entries are skipped. Encrypted and
   multi-disk archives are not supported.
   """
+  @moduledoc trace: ["SPEC-0121", "SPEC-0208", "SPEC-0209"]
 
   import Bitwise
 
@@ -119,6 +120,7 @@ defmodule Cake.Books.ZipExtractor do
   The limits come from `config :cake, :max_zip_expanded_bytes` and
   `:max_zip_entries`; `opts` overrides them per call.
   """
+  @doc trace: ["SPEC-1810", "SPEC-1811", "SPEC-1812"]
   @spec extract_pdfs(binary(), [option()]) ::
           {:ok, [{String.t(), binary()}]} | {:error, error()}
   def extract_pdfs(zip_binary, opts \\ []) when is_binary(zip_binary) and is_list(opts) do

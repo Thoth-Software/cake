@@ -29,6 +29,7 @@ defmodule Cake.Release do
   `bin/migrate` inside the release image against an empty database on every
   pull request.
   """
+  @moduledoc trace: ["SPEC-0118", "SPEC-0119", "SPEC-0190"]
 
   @app :cake
 
@@ -45,6 +46,7 @@ defmodule Cake.Release do
   database is already up to date. Raises when a repo cannot be started or a
   migration fails, so `bin/migrate` exits non-zero.
   """
+  @doc trace: ["SPEC-0755", "SPEC-2420", "SPEC-2421"]
   @spec migrate() :: [result()]
   def migrate do
     :ok = load_app()
@@ -60,6 +62,7 @@ defmodule Cake.Release do
   `version` is a migration's timestamp, as in its file name. Raises when the
   repo cannot be started or a migration's `down` fails.
   """
+  @doc trace: ["SPEC-0756", "SPEC-2422"]
   @spec rollback(Ecto.Repo.t(), integer()) :: result()
   def rollback(repo, version) when is_atom(repo) and is_integer(version) do
     :ok = load_app()

@@ -3,6 +3,7 @@ defmodule CakeWeb.ChatLive.SelectionForm do
   Embedded-schema form backing the manual document-selection UI. Validates that
   the submitted ids are a non-empty subset of the candidate document ids.
   """
+  @moduledoc trace: ["SPEC-0166", "SPEC-0564"]
 
   use Cake.Schema
 
@@ -28,6 +29,7 @@ defmodule CakeWeb.ChatLive.SelectionForm do
   so `validate_length/3` would never see it and the form would pass as
   "nothing changed".
   """
+  @doc trace: ["SPEC-2839", "SPEC-2840", "SPEC-2841"]
   @spec changeset(map(), [String.t()]) :: Ecto.Changeset.t()
   def changeset(attrs, available_doc_ids) do
     attrs = filter_empty_doc_ids(attrs)

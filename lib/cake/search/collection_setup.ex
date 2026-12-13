@@ -32,6 +32,7 @@ defmodule Cake.Search.CollectionSetup do
     * `:collections` - the `{name_module, mapping_schema}` pairs to ensure
       (default `Cake.Search.Deployment.collections/0`)
   """
+  @moduledoc trace: ["SPEC-0053", "SPEC-0054", "SPEC-0124"]
 
   use Task, restart: :temporary
 
@@ -48,6 +49,7 @@ defmodule Cake.Search.CollectionSetup do
           | {:collections, [{module(), module()}]}
 
   @doc "Starts the task, linked to the caller. See the module documentation for `opts`."
+  @doc trace: ["SPEC-0398", "SPEC-2536"]
   @spec start_link([option()]) :: {:ok, pid()}
   def start_link(opts) when is_list(opts) do
     opts =
@@ -81,6 +83,7 @@ defmodule Cake.Search.CollectionSetup do
   when the cluster refuses a request or holds a collection with a mapping
   Cake did not build.
   """
+  @doc trace: ["SPEC-0983"]
   @spec run([option()]) :: :ok
   def run(opts) when is_list(opts) do
     max_ms = Keyword.fetch!(opts, :max_ms)

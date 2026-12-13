@@ -8,6 +8,7 @@ set -euo pipefail
 #   MIX_ENV=dev  mix compile --force --warnings-as-errors
 #   MIX_ENV=dev  mix format --check-formatted
 #   MIX_ENV=dev  mix credo --strict
+#   MIX_ENV=dev  mix cake.trace
 #   MIX_ENV=test mix test --exclude integration
 # Integration tests (OpenSearch / external HTTP / Rustler NIF) run separately
 # as a merge gate, so they are excluded there.
@@ -21,6 +22,7 @@ if ! mix precommit; then
   echo "!!   compile  — your code doesn't even COMPILE without warnings, bro."
   echo "!!   format   — run 'mix format', then push again."
   echo "!!   credo    — run 'mix credo --strict' to see details, fix them, then push again."
+  echo "!!   trace    — run 'mix cake.trace': each row names an item with no spec trace, a bad ID, or a fragment whose quote is no longer in its file."
   echo "!!   test     — run 'mix test --exclude integration' to see details, fix them, then push again."
   exit 1
 fi

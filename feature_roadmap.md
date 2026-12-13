@@ -26,7 +26,7 @@ How candidate chunks are selected before the LLM sees anything; weak retrieval c
 
 References: [Wang et al. 2024](https://arxiv.org/abs/2407.01219) (best-practices study; hybrid + HyDE), [LevelRAG](https://arxiv.org/abs/2502.18139) (decomposition/planning), [AWS OpenSearch sparse+dense hybrid](https://aws.amazon.com/blogs/big-data/integrate-sparse-and-dense-vectors-to-enhance-knowledge-retrieval-in-rag-using-amazon-opensearch-service), [KG²RAG](https://arxiv.org/abs/2502.06864) (graph-guided re-ranking), [Verma et al. 2025](https://arxiv.org/abs/2507.05577) (re-ranker ensembles), [Pan et al. 2025](https://www.mdpi.com/2079-9292/14/9/1744) (Gaussian-kernel expansion), [Zhang et al. 2024](https://aclanthology.org/2024.findings-emnlp.103/) (query-expansion best practices).
 
-- [x] Keyword, vector, and hybrid search modes, with hybrid as the default (`Cake.Search`; #31, #54)
+- [x] Keyword, vector, and hybrid search modes; `Cake.Search` takes the mode as a required argument, and both callers in `lib/` pass `:hybrid` (`Cake.Search`; #31, #54)
 - [x] Configurable hybrid weighting and per-field caret boosts (`Search.Query` `:boost`, `Cake.GDS.search_fields/0`)
 - [x] Score normalisation and combination across retrieval signals (`Search.normalize_and_combine/1`, `score_results/2`)
 - [x] Pluggable search-backend behaviour with OpenSearch implementation, Mox-substitutable (`Search.Backend`; #192)

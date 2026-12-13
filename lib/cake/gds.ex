@@ -58,6 +58,7 @@ defmodule Cake.GDS do
 
   @todo Phase 2: add worked example linking to Cake.Books.ParsedBook impl.
   """
+  @moduledoc trace: ["SPEC-0006", "SPEC-0026", "SPEC-0105"]
 
   @doc """
   Returns the search collection name that holds the atomic searchable
@@ -96,6 +97,7 @@ defmodule Cake.GDS do
   an identity default for `expand_with_neighbors/2`. Override the default
   when the GDS has an ordering concept worth expanding on.
   """
+  @doc trace: ["SPEC-0167"]
   defmacro __using__(_opts) do
     quote do
       @behaviour Cake.GDS

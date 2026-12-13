@@ -15,6 +15,7 @@ defmodule CakeWeb.Titles do
   differently in the chat than on the documents pages. The search screen
   uses neither and shows the stored title as it is.
   """
+  @moduledoc trace: ["SPEC-0596", "SPEC-0598", "SPEC-0599"]
 
   # What a document is called when it has no title that can be shown.
   @untitled "Untitled"
@@ -43,6 +44,7 @@ defmodule CakeWeb.Titles do
       iex> CakeWeb.Titles.display("\uFFFD")
       "Untitled"
   """
+  @doc trace: ["SPEC-0598", "SPEC-3049", "SPEC-3050"]
   @spec display(String.t() | nil) :: String.t()
   def display(title) when is_binary(title) do
     title
@@ -72,6 +74,7 @@ defmodule CakeWeb.Titles do
       iex> CakeWeb.Titles.display_citation_label(nil)
       "Untitled"
   """
+  @doc trace: ["SPEC-0598", "SPEC-3052", "SPEC-3062"]
   @spec display_citation_label(String.t() | nil) :: String.t()
   def display_citation_label(label) do
     label

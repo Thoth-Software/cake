@@ -8,6 +8,7 @@ defmodule Cake.Search.Backend do
 
   Injected via config, mockable with Mox.
   """
+  @moduledoc trace: ["SPEC-0034", "SPEC-0124", "SPEC-0174"]
 
   alias Cake.Search.Hit
   alias Cake.Search.Query
@@ -47,6 +48,7 @@ defmodule Cake.Search.Backend do
   `Cake.Books.Pipeline` and `Cake.Documents.Pipeline` resolve the backend
   through this function on every call.
   """
+  @doc trace: ["SPEC-0202", "SPEC-0379", "SPEC-0389"]
   @spec backend() :: module()
   def backend do
     Application.get_env(:cake, :search_backend, Cake.Search.Backend.OpenSearch)

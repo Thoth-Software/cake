@@ -7,6 +7,7 @@ defmodule Mix.Tasks.Precommit do
       MIX_ENV=dev  mix compile --force --warnings-as-errors
       MIX_ENV=dev  mix format --check-formatted
       MIX_ENV=dev  mix credo --strict
+      MIX_ENV=dev  mix cake.trace
       MIX_ENV=test mix test --exclude integration
 
   Usage:
@@ -21,6 +22,7 @@ defmodule Mix.Tasks.Precommit do
 
   The first failing step stops the chain and the task exits non-zero.
   """
+  @moduledoc trace: ["SPEC-3121", "SPEC-3122"]
 
   use Boundary, top_level?: true, deps: []
   use Mix.Task
@@ -38,6 +40,7 @@ defmodule Mix.Tasks.Precommit do
     {:dev, ["compile", "--force", "--warnings-as-errors"]},
     {:dev, ["format", "--check-formatted"]},
     {:dev, ["credo", "--strict"]},
+    {:dev, ["cake.trace"]},
     {:test, ["test", "--exclude", "integration"]}
   ]
 
@@ -48,6 +51,7 @@ defmodule Mix.Tasks.Precommit do
   end
 
   @doc "The gate chain, in order."
+  @doc trace: ["SPEC-3123"]
   @spec steps() :: [step()]
   def steps, do: @steps
 
@@ -57,6 +61,7 @@ defmodule Mix.Tasks.Precommit do
   Returns `:ok` when every step exits 0, else `{:error, {step, status}}` for
   the step that failed.
   """
+  @doc trace: ["SPEC-3112", "SPEC-3113", "SPEC-3114"]
   @spec run_steps([step()], runner()) :: :ok | {:error, {step(), non_neg_integer()}}
   def run_steps(steps, runner) when is_list(steps) and is_function(runner, 2) do
     Enum.reduce_while(steps, :ok, fn {env, argv} = step, :ok ->
@@ -70,6 +75,7 @@ defmodule Mix.Tasks.Precommit do
   end
 
   @doc "Like `run_steps/2`, but raises `Mix.Error` naming the failing step."
+  @doc trace: ["SPEC-3116"]
   @spec run_steps!([step()], runner()) :: :ok
   def run_steps!(steps, runner) when is_list(steps) and is_function(runner, 2) do
     case run_steps(steps, runner) do

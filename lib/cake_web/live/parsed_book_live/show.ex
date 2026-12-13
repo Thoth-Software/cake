@@ -7,6 +7,7 @@ defmodule CakeWeb.ParsedBookLive.Show do
   The module keeps the name `mix phx.gen.live` gave it. The page shows what
   the database says, as the list does.
   """
+  @moduledoc trace: ["SPEC-0591", "SPEC-0592", "SPEC-0593"]
 
   use CakeWeb, :live_view
 

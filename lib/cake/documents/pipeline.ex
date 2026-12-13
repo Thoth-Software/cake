@@ -28,6 +28,7 @@ defmodule Cake.Documents.Pipeline do
   so tests can drive them directly. They are `@doc false`: not part of the
   API.
   """
+  @moduledoc trace: ["SPEC-0014", "SPEC-0015", "SPEC-0029"]
 
   import Ecto.Query, only: [from: 2]
 
@@ -129,6 +130,7 @@ defmodule Cake.Documents.Pipeline do
   to `Pipelines.handle_ingest_error/2`. Returns the honest run summary
   from `Pipelines.finalize_ingest/3`.
   """
+  @doc trace: ["SPEC-0030", "SPEC-0216", "SPEC-0234"]
   @spec ingest(atom(), atom(), version(), String.t()) ::
           {:ok, Pipelines.ingest_summary()} | {:error, any()}
   def ingest(embedding_service, source_pipeline, version_tuple, embedding_model) do
@@ -169,6 +171,7 @@ defmodule Cake.Documents.Pipeline do
   Options:
     - :max_sweeps — maximum number of retry passes (default: 2)
   """
+  @doc trace: ["SPEC-0217"]
   @spec ingest_with_sweep(atom(), atom(), {integer(), integer(), integer()}, String.t(), [
           {:max_sweeps, integer()}
         ]) :: {:ok, Pipelines.ingest_summary()} | {:error, any()}
@@ -219,6 +222,7 @@ defmodule Cake.Documents.Pipeline do
   `"docs.persist"` retry checks every corpus its re-parsed attrs belong to
   before inserting any of them, so a refusal leaves no rows behind.
   """
+  @doc trace: ["SPEC-0299", "SPEC-0302", "SPEC-0304"]
   @spec retry(Cake.FailedIngests.FailedIngest.t(), atom(), atom(), String.t()) ::
           {:ok, :retried} | {:error, retry_error()}
   def retry(
@@ -260,6 +264,7 @@ defmodule Cake.Documents.Pipeline do
 
   # TODO: give `ctx` a custom type the Dialyzer can check instead of `map()`.
   @doc false
+  @doc trace: ["SPEC-2117", "SPEC-2118", "SPEC-2127"]
   @spec batch_embed(Enumerable.t(), atom(), atom(), String.t(), map()) :: Enumerable.t()
   def batch_embed(
         persisted_parsed_docs_stream,
@@ -365,6 +370,7 @@ defmodule Cake.Documents.Pipeline do
   defp parsed_doc_identifier(attrs), do: "#{attrs[:package]}@#{attrs[:version]}"
 
   @doc false
+  @doc trace: ["SPEC-2119", "SPEC-2120"]
   @spec unwrap_persisted_doc_result(
           {:ok, {:ok, ParsedDocument.t()} | {:error, {String.t(), String.t()}}}
           | {:exit, {map(), term()}}

@@ -10,6 +10,7 @@ defmodule Cake.Books.Adapters.Disk do
   that could resolve outside the root, so no `..` segment ever reaches the
   filesystem.
   """
+  @moduledoc trace: ["SPEC-0176", "SPEC-1020"]
 
   @behaviour Cake.Books.Adapters
 
@@ -20,6 +21,7 @@ defmodule Cake.Books.Adapters.Disk do
     Application.get_env(:cake, :book_storage_root, "priv/book_storage")
   end
 
+  @doc trace: ["SPEC-0176", "SPEC-1655"]
   @impl Cake.Books.Adapters
   @spec read(Adapters.key()) :: {:ok, binary()} | {:error, File.posix()}
   def read(key) do
@@ -28,6 +30,7 @@ defmodule Cake.Books.Adapters.Disk do
     end
   end
 
+  @doc trace: ["SPEC-0176", "SPEC-1655"]
   @impl Cake.Books.Adapters
   @spec write(Adapters.key(), binary()) :: :ok | {:error, File.posix()}
   def write(key, binary) do
@@ -37,6 +40,7 @@ defmodule Cake.Books.Adapters.Disk do
     end
   end
 
+  @doc trace: ["SPEC-0176"]
   @impl Cake.Books.Adapters
   @spec exists?(Adapters.key()) :: boolean()
   def exists?(key) do
@@ -46,6 +50,7 @@ defmodule Cake.Books.Adapters.Disk do
     end
   end
 
+  @doc trace: ["SPEC-0176", "SPEC-1655"]
   @impl Cake.Books.Adapters
   @spec delete(Adapters.key()) :: :ok | {:error, File.posix()}
   def delete(key) do

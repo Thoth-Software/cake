@@ -5,10 +5,12 @@ defmodule CakeWeb.Telemetry do
   `Cake.Repo` and VM metrics handed to the LiveDashboard at
   `/dev/dashboard`.
   """
+  @moduledoc trace: ["SPEC-0045", "SPEC-0132"]
 
   use Supervisor
   import Telemetry.Metrics
 
+  @doc trace_exempt: :scaffolding
   @spec start_link(term()) :: Supervisor.on_start()
   def start_link(arg) do
     Supervisor.start_link(__MODULE__, arg, name: __MODULE__)
@@ -28,6 +30,7 @@ defmodule CakeWeb.Telemetry do
     Supervisor.init(children, strategy: :one_for_one)
   end
 
+  @doc trace_exempt: :scaffolding
   @spec metrics() :: [Telemetry.Metrics.t()]
   def metrics do
     [

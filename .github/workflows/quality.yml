@@ -65,6 +65,9 @@ jobs:
       - name: Format check
         run: mix format --check-formatted
 
+      - name: Spec traceability (mix cake.trace)
+        run: mix cake.trace
+
       # Enforce module boundaries. The :boundary compiler runs in dev/prod only
       # (test code deliberately crosses boundaries), so a dev compile with
       # warnings-as-errors fails on any boundary violation. Runs before the xref

@@ -41,6 +41,7 @@ defmodule CakeWeb.UploadLive do
 
   The rejected-archives warning and the page's error are `notice/1`s too.
   """
+  @moduledoc trace: ["SPEC-0191", "SPEC-0193", "SPEC-0565"]
 
   use CakeWeb, :live_view
 

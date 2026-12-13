@@ -38,6 +38,7 @@ defmodule Cake.Books.ParsedBook do
   composers) are `@doc false`: building blocks for the `Cake.Books` context
   modules, not part of the API.
   """
+  @moduledoc trace: ["SPEC-0007", "SPEC-0012", "SPEC-0015"]
 
   use Cake.Schema
   use Cake.GDS
@@ -47,18 +48,22 @@ defmodule Cake.Books.ParsedBook do
 
   # Cake.GDS callbacks
 
+  @doc trace: ["SPEC-1683"]
   @impl Cake.GDS
   @spec collection_name() :: String.t()
   def collection_name, do: "chunks_of_books"
 
+  @doc trace: ["SPEC-1684"]
   @impl Cake.GDS
   @spec search_fields() :: [String.t()]
   def search_fields, do: ["section_title^2", "text"]
 
+  @doc trace: ["SPEC-0230", "SPEC-1685", "SPEC-2565"]
   @impl Cake.GDS
   @spec load_from_hits([Cake.Search.Hit.t()]) :: [struct()]
   defdelegate load_from_hits(hits), to: Cake.Books.Retrieval, as: :chunks_for_hits
 
+  @doc trace: ["SPEC-0230", "SPEC-1686", "SPEC-1687"]
   @impl Cake.GDS
   @spec expand_with_neighbors([struct()], non_neg_integer()) :: [struct()]
   defdelegate expand_with_neighbors(chunks, offset), to: Cake.Books.Retrieval
@@ -118,6 +123,7 @@ defmodule Cake.Books.ParsedBook do
         }
 
   @doc false
+  @doc trace: ["SPEC-1688", "SPEC-1689", "SPEC-1690"]
   @spec changeset(%__MODULE__{}, map()) :: Ecto.Changeset.t()
   def changeset(parsed_book, attrs) do
     parsed_book
@@ -154,82 +160,96 @@ defmodule Cake.Books.ParsedBook do
   end
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1691"]
   @spec base_query() :: Ecto.Query.t()
   def base_query(), do: from(c in __MODULE__)
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1692", "SPEC-1693"]
   @spec by_title(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_title(query, title) do
     from b in query, where: b.title == ^title
   end
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1694", "SPEC-1708"]
   @spec by_language(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_language(query, language) do
     from b in query, where: b.language == ^language
   end
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1695"]
   @spec by_file_path(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_file_path(query, file_path) do
     from b in query, where: b.source_file_path == ^file_path
   end
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1696", "SPEC-1697"]
   @spec by_author(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_author(query, author) do
     from b in query, where: ^author in b.authors
   end
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1698", "SPEC-1708"]
   @spec by_format(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_format(query, format) do
     from b in query, where: b.source_format == ^format
   end
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1699"]
   @spec by_isbn(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_isbn(query, isbn) do
     from b in query, where: b.isbn == ^isbn
   end
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1700"]
   @spec by_publisher(Ecto.Query.t(), String.t()) :: Ecto.Query.t()
   def by_publisher(query, publisher) do
     from b in query, where: b.publisher == ^publisher
   end
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1701"]
   @spec published_on(Ecto.Query.t(), Date.t()) :: Ecto.Query.t()
   def published_on(query, publication_date) do
     from b in query, where: b.publication_date == ^publication_date
   end
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1702", "SPEC-1703"]
   @spec published_before(Ecto.Query.t(), Date.t()) :: Ecto.Query.t()
   def published_before(query, date) do
     from b in query, where: b.publication_date < ^date
   end
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1704"]
   @spec published_after(Ecto.Query.t(), Date.t()) :: Ecto.Query.t()
   def published_after(query, date) do
     from b in query, where: b.publication_date > ^date
   end
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1705"]
   @spec parsed_on(Ecto.Query.t(), DateTime.t()) :: Ecto.Query.t()
   def parsed_on(query, date) do
     from b in query, where: b.parsed_at == ^date
   end
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1706"]
   @spec parsed_before(Ecto.Query.t(), DateTime.t()) :: Ecto.Query.t()
   def parsed_before(query, date) do
     from b in query, where: b.parsed_at < ^date
   end
 
   @doc false
+  @doc trace: ["SPEC-0263", "SPEC-1707"]
   @spec parsed_after(Ecto.Query.t(), DateTime.t()) :: Ecto.Query.t()
   def parsed_after(query, date) do
     from b in query, where: b.parsed_at > ^date
