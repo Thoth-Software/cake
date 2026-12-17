@@ -48,6 +48,9 @@ npm-debug.log
 # Dialyzer PLT files (large, machine-specific)
 priv/plts/
 
+# Files uploaded in dev: where the Disk book-storage adapter writes by default.
+/priv/book_storage/
+
 # emacs config
 
 .dir-locals.el
