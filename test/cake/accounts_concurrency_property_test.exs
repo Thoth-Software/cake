@@ -63,6 +63,16 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
   confirmation that waits on a demotion of the same admin must answer with
   the role the demotion left.
 
+  #435 is a deadlock, not a stale decision. Two requests that each claim a
+  username and an email take the two in an order neither chooses: an
+  insert takes the username first and then waits at the email, a rename of
+  the user who holds that email takes it (by writing the row that holds it)
+  and then waits at the username. Postgres ends one of them with `40P01`,
+  which reaches the caller as a raised `Postgrex.Error` where a plain "has
+  already been taken" was due. Tests force that cycle with a request that
+  takes the two values in the other order, and a property races the
+  interleaving the issue describes.
+
   The SQL sandbox gives a test one connection, on which nothing can race. So
   this module does not use it: every database call runs through
   `Cake.ConcurrencyHelpers.unboxed/1`, on a connection of its own, and
@@ -700,6 +710,246 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
   end
 
   # ---------------------------------------------------------------------------
+  # Two requests that each claim a username and an email
+  # ---------------------------------------------------------------------------
+
+  # #435, found by the second review of #433. The requests above contend for
+  # a decision; these contend for two unique indexes, and neither chooses
+  # the order it takes them in.
+  #
+  # An `INSERT INTO users` writes its index entries in the order the
+  # indexes were made: the username first, then the email. An
+  # `UPDATE users` writes the new row version first, which is what claims
+  # the email the old version holds, and only then the index entries,
+  # username first. So an insert of a free username and a taken-a-moment-ago
+  # email holds the username and waits for the email, while a rename of the
+  # user who holds that email holds the email and waits for the username.
+  # Postgres ends one of the two with `40P01`, at the index entry it was
+  # inserting. Either side can be the one it ends.
+  #
+  # Nothing outside the two statements can hold an insert between its two
+  # index entries, so the cycle cannot be fixed from a test the way the
+  # interleavings above are (the issue measured it at 7 runs in 20,000).
+  # What a test can do is close the cycle itself: `deadlock_with/3` takes
+  # one of the two values, waits until the request under test is blocked on
+  # it, and then takes a value that request already holds. The request has
+  # waited longest, so its `deadlock_timeout` — a second, the default —
+  # expires first and it is the one Postgres ends, as the loser is in the
+  # wild. The property at the end races the interleaving the issue
+  # describes, whose answers these pin.
+
+  # The two values the requests collide on.
+  @taken_username "#{@username_prefix}taken"
+  @taken_email "#{@username_prefix}taken@race.example"
+
+  # A user for a request to be about, committed.
+  defp create_racer(username, email) do
+    unboxed(fn ->
+      {:ok, user} = Accounts.create_user(creation(username, email))
+      user
+    end)
+  end
+
+  defp creation(username, email),
+    do: %{username: username, email: email, password: @password, role: :member}
+
+  defp holder_of(username), do: unboxed(fn -> Repo.get_by(User, username: username) end)
+  defp stored_user(%User{id: id}), do: unboxed(fn -> Repo.get!(User, id) end)
+
+  # Takes the email the request under test is about to take, and then the
+  # username it is holding: the rename's side of the cycle, for a request
+  # that inserts.
+  defp holds_email_then_takes_username(test) do
+    deadlock_with(
+      fn -> Accounts.create_user(creation("#{@username_prefix}holder", @taken_email)) end,
+      fn ->
+        Accounts.create_user(creation(@taken_username, "#{@username_prefix}other@race.example"))
+      end,
+      test
+    )
+  end
+
+  # Both ways to make a login claim a username and an email at once. A
+  # registered user is a member whatever the attributes say, so one map
+  # does for both.
+  for {name, claim} <- [
+        {"create_user/1", quote(do: &Accounts.create_user/1)},
+        {"register_user/1", quote(do: &Accounts.register_user/1)}
+      ] do
+    test "#{name} deadlocked with a request that holds its email and then takes its username answers that the username is taken" do
+      claim = unquote(claim)
+      other = holds_email_then_takes_username(self())
+      assert_receive :first_claim_held
+
+      claiming =
+        Task.async(fn -> unboxed(fn -> claim.(creation(@taken_username, @taken_email)) end) end)
+
+      assert {:ok, {:ok, %User{}}} = Task.await(other, 20_000)
+      assert {:error, %Ecto.Changeset{} = changeset} = Task.await(claiming, 20_000)
+      assert errors(changeset) == %{username: ["has already been taken"]}
+
+      # Nothing of the losing request is left: the other one holds both.
+      assert holder_of(@taken_username).email == "#{@username_prefix}other@race.example"
+
+      assert unboxed(fn -> Repo.get_by(User, email: @taken_email) end).username ==
+               "#{@username_prefix}holder"
+    end
+  end
+
+  test "update_user/2 deadlocked with a request that holds the username it is taking answers that the username is taken" do
+    renamed =
+      create_racer("#{@username_prefix}renamed", "#{@username_prefix}renamed@race.example")
+
+    other_user = create_racer("#{@username_prefix}other", "#{@username_prefix}other@race.example")
+
+    # The rename holds the email of the user it renames, by writing their
+    # row, and then waits at the username. A change to another user waits
+    # for the lock the rename holds, which closes the cycle: a change under
+    # the last-admin rule takes that lock before it reads anything.
+    other =
+      deadlock_with(
+        fn ->
+          Accounts.create_user(creation(@taken_username, "#{@username_prefix}held@race.example"))
+        end,
+        fn -> Accounts.update_user_role(other_user, :member) end,
+        self()
+      )
+
+    assert_receive :first_claim_held
+
+    renaming =
+      Task.async(fn ->
+        unboxed(fn -> Accounts.update_user(renamed, %{username: @taken_username}) end)
+      end)
+
+    assert {:ok, {:ok, %User{}}} = Task.await(other, 20_000)
+    assert {:error, %Ecto.Changeset{} = changeset} = Task.await(renaming, 20_000)
+    assert errors(changeset) == %{username: ["has already been taken"]}
+
+    # The rename changed nothing, and the username is the other request's.
+    assert stored_user(renamed).username == renamed.username
+    assert holder_of(@taken_username).email == "#{@username_prefix}held@race.example"
+  end
+
+  test "update_user_email/2 deadlocked with a request that holds the email it is taking is no longer a good link" do
+    user = create_racer("#{@username_prefix}changing", "#{@username_prefix}changing@race.example")
+    token = email_change_token(user, @taken_email)
+
+    # The change holds the user's row and then waits at the email. A
+    # confirmation of the same user waits for that row, which closes the
+    # cycle.
+    other =
+      deadlock_with(
+        fn -> Accounts.create_user(creation("#{@username_prefix}holder", @taken_email)) end,
+        fn -> Accounts.set_user_confirmed(:operator, user, true) end,
+        self()
+      )
+
+    assert_receive :first_claim_held
+
+    changing = Task.async(fn -> unboxed(fn -> Accounts.update_user_email(user, token) end) end)
+
+    assert {:ok, {:ok, %User{}}} = Task.await(other, 20_000)
+    assert Task.await(changing, 20_000) == :error
+    assert stored_user(user).email == user.email
+  end
+
+  # The link mailed to `user` for a change to `email`.
+  defp email_change_token(%User{} = user, email) do
+    unboxed(fn ->
+      Cake.AccountsFixtures.extract_user_token(
+        &Accounts.deliver_user_update_email_instructions(%{user | email: email}, user.email, &1)
+      )
+    end)
+  end
+
+  # The boundary of the retry: only a lost race for a username or an email
+  # is made again. A deadlock anywhere else in the context is a cycle
+  # nobody has reasoned about, and so is any other error Postgres ends a
+  # statement with; both reach the caller.
+
+  test "a deletion deadlocked with a change to another user raises, since nothing it claims is contended" do
+    deleted =
+      create_racer("#{@username_prefix}deleted", "#{@username_prefix}deleted@race.example")
+
+    other_user = create_racer("#{@username_prefix}other", "#{@username_prefix}other@race.example")
+
+    # A session stored for the user at log-in refers to their row, which
+    # the deletion has to wait for; the deletion holds the lock every
+    # change under the last-admin rule takes, which a change to the other
+    # user then waits for.
+    other =
+      deadlock_with(
+        fn -> Accounts.generate_user_session_token(deleted) end,
+        fn -> Accounts.update_user_role(other_user, :member) end,
+        self()
+      )
+
+    assert_receive :first_claim_held
+
+    deleting =
+      Task.async(fn -> unboxed(fn -> raised(fn -> Accounts.delete_user(deleted) end) end) end)
+
+    assert {:ok, {:ok, %User{}}} = Task.await(other, 20_000)
+
+    assert {:raised, %Postgrex.Error{postgres: %{code: :deadlock_detected}}} =
+             Task.await(deleting, 20_000)
+
+    assert stored_user(deleted).id == deleted.id
+  end
+
+  test "a login being created whose insert is cancelled raises, and is not made again" do
+    holding =
+      change_and_hold(
+        fn -> Accounts.create_user(creation("#{@username_prefix}holder", @taken_email)) end,
+        self()
+      )
+
+    assert_receive :change_uncommitted
+
+    claiming =
+      Task.async(fn ->
+        unboxed(fn ->
+          raised(fn -> Accounts.create_user(creation(@taken_username, @taken_email)) end)
+        end)
+      end)
+
+    assert await_blocked_or_done(claiming) == :blocked
+    cancel_the_blocked_session()
+
+    assert {:raised, %Postgrex.Error{postgres: %{code: :query_canceled}}} =
+             Task.await(claiming, 20_000)
+
+    send(holding.pid, :commit)
+    assert {:ok, %User{}} = Task.await(holding, 20_000)
+
+    # Made again, the insert would have answered that the email is taken.
+    refute holder_of(@taken_username)
+  end
+
+  # Ends the statement of whichever session is waiting on a lock, the way
+  # an administrator or a statement timeout would: Postgres raises
+  # `57014`, which is not a deadlock and not a lost race.
+  defp cancel_the_blocked_session do
+    unboxed(fn ->
+      Repo.query!("""
+      SELECT pg_cancel_backend(pid) FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'
+      """)
+    end)
+  end
+
+  # What a request raised, so that a test can assert on it rather than be
+  # killed by the task it ran in.
+  defp raised(request) do
+    request.()
+  rescue
+    error -> {:raised, error}
+  end
+
+  defp errors(%Ecto.Changeset{} = changeset), do: Cake.DataCase.errors_on(changeset)
+
+  # ---------------------------------------------------------------------------
   # Properties
   # ---------------------------------------------------------------------------
 
@@ -828,4 +1078,87 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
     do: match?({:ok, token} when is_binary(token), answer)
 
   defp answered_for_user?(_mailing, answer), do: match?({:ok, %Swoosh.Email{}}, answer)
+
+  # #435, as the issue describes it: a login is created for a username and
+  # an email that are both free when it looks, while the user who is given
+  # that email is renamed to that username. Whichever way it interleaves,
+  # every request is answered — with the change, or with the field another
+  # request took first — and the database holds exactly what the answers
+  # say. A deadlock reaches the caller as a raised `Postgrex.Error`, which
+  # fails the run wherever it is raised.
+  #
+  # The cycle itself is rare enough that a run meets it only by luck (the
+  # tests above force it). What this races is everything around it: the
+  # uniqueness check that looked a moment too early, the insert that lands
+  # between the two changes, and several requests claiming the same two
+  # values at once.
+  property "whatever claims a username and an email while the user who holds that email is renamed to it, every request is answered" do
+    check all(
+            claims <- list_of(member_of([:create, :register]), min_length: 1, max_length: 3),
+            given_by <- member_of([:update_user, :mailed_link]),
+            max_runs: @max_runs
+          ) do
+      delete_racers()
+      user = create_racer("#{@username_prefix}renamed", "#{@username_prefix}renamed@race.example")
+      token = if given_by == :mailed_link, do: email_change_token(user, @taken_email)
+
+      [{given, renamed} | claimed] =
+        race([
+          fn -> give_email_and_rename(user, given_by, token) end
+          | Enum.map(claims, &claim_both/1)
+        ])
+
+      Enum.each([given, renamed | claimed], &assert_claim_answered/1)
+
+      # Each of the two values is one request's, and the database says the
+      # same as the answers do.
+      assert Enum.count(claimed, &match?({:ok, %User{}}, &1)) <= 1
+
+      stored = stored_user(user)
+      given? = given == :ok or match?({:ok, %User{}}, given)
+      assert stored.email == @taken_email == given?
+      assert stored.username == @taken_username == match?({:ok, %User{}}, renamed)
+
+      for {:ok, %User{} = created} <- claimed do
+        assert created.username == @taken_username
+        assert created.email == @taken_email
+        assert holder_of(@taken_username).id == created.id
+      end
+    end
+  end
+
+  # The two values claimed at once, by either way to make a login.
+  defp claim_both(:create),
+    do: fn -> Accounts.create_user(creation(@taken_username, @taken_email)) end
+
+  defp claim_both(:register),
+    do: fn -> Accounts.register_user(creation(@taken_username, @taken_email)) end
+
+  # The other request: the user is given the contested email, by the admin
+  # panel or by the link mailed for the change, and is then renamed to the
+  # contested username. The rename is asked for whether or not the email
+  # was given, as it would be by an admin who typed both.
+  defp give_email_and_rename(user, given_by, token) do
+    {give_email(user, given_by, token), Accounts.update_user(user, %{username: @taken_username})}
+  end
+
+  defp give_email(user, :update_user, _token),
+    do: Accounts.update_user(user, %{email: @taken_email})
+
+  defp give_email(user, :mailed_link, token), do: Accounts.update_user_email(user, token)
+
+  # What a request for a contested username or email may answer: the
+  # change, or a refusal naming the field another request took first. A
+  # mailed link that lost is `:error`, as a link that was never good is.
+  defp assert_claim_answered({:ok, %User{}}), do: :ok
+  defp assert_claim_answered(answer) when answer in [:ok, :error], do: :ok
+
+  defp assert_claim_answered({:error, %Ecto.Changeset{} = changeset}) do
+    for {field, messages} <- errors(changeset) do
+      assert field in [:username, :email]
+      assert messages == ["has already been taken"]
+    end
+  end
+
+  defp assert_claim_answered(answer), do: flunk("a request was answered #{inspect(answer)}")
 end
