@@ -392,9 +392,9 @@ defmodule Cake.Accounts do
 
   A username or an email that breaks a rule or is already taken, a missing
   email, or a role that is neither `:member` nor `:admin`, is
-  `{:error, changeset}`. So is one another request took a moment ago, even
-  when the two were left waiting on each other and Postgres ended this one:
-  the change is made again, once (see `delete_user/1`, "Concurrency").
+  `{:error, changeset}`. So is one that another request took a moment ago,
+  even when the two were left waiting on each other and Postgres ended this
+  one: the change is made again, once (see `delete_user/1`, "Concurrency").
 
   Raises `Ecto.NoResultsError` if the user no longer exists.
 
