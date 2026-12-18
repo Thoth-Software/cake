@@ -11,7 +11,7 @@ Rules:
 - **Line numbers are hints.** `mix cake.trace` checks that each current or planned quote is somewhere in its file; the line is where it was when the fragment was registered, and an edit that only moves it needs no change here.
 - The security overview's line numbers are those of `pdftotext cake_security_overview.pdf -`.
 
-3196 IDs: 2988 current, 140 retired, 67 planned, 1 rejected. Next free ID: SPEC-3197.
+3198 IDs: 2989 current, 141 retired, 67 planned, 1 rejected. Next free ID: SPEC-3199.
 
 ## Prose
 
@@ -1109,7 +1109,7 @@ Rules:
 | SPEC-1090 | current | non-functional |  | `.claude/rules/test-conventions.md:20` | `await_blocked_or_done/2` returns once the database reports a session waiting on a lock |  |
 | SPEC-1091 | current | non-functional |  | `.claude/rules/test-conventions.md:20` | Together they fix one interleaving of two requests, the same on every run, without sleeping. |  |
 | SPEC-1092 | current | non-functional |  | `.claude/rules/test-conventions.md:20` | A module that uses them deletes what it committed, before and after each test. |  |
-| SPEC-1093 | current | non-functional |  | `.claude/rules/test-conventions.md:20` | `Cake.AccountsConcurrencyPropertyTest` and `CakeWeb.UserSessionControllerConcurrencyTest` are the two. |  |
+| SPEC-1093 | retired | non-functional |  | `.claude/rules/test-conventions.md:20` | `Cake.AccountsConcurrencyPropertyTest` and `CakeWeb.UserSessionControllerConcurrencyTest` are the two. | quote no longer in source |
 | SPEC-1094 | current | non-functional |  | `.claude/rules/test-conventions.md:21` | `Cake.TestPipeline` and `Cake.FailingTestPipeline` (`test_pipeline.ex`) are stand-in `Cake.Documents.Pipeline` implementations |  |
 | SPEC-1095 | current | non-functional |  | `.claude/rules/test-conventions.md:21` | `Cake.TestBooksPipeline` a stand-in `Cake.Books.Pipeline` |  |
 | SPEC-1096 | current | non-functional |  | `.claude/rules/test-conventions.md:21` | `Cake.Support.FixtureGDS` is a test GDS for search and conversation tests |  |
@@ -1466,6 +1466,8 @@ Rules:
 | SPEC-3179 | current | constraint |  | `README.md:122` | The line number is where the quote was when the fragment was registered, a hint for the reader that the check does not read, so an edit that only moves a quoted line needs no change to the register. | added 2026-12-09 |
 | SPEC-3180 | current | non-functional |  | `CLAUDE.md:67` | and every such fragment's quote is still in the file it cites | added 2026-12-09, replaces SPEC-3153 |
 | SPEC-3181 | current | constraint |  | `README.md:122` | The security overview PDF's 15 current fragments are the exception, counted as unchecked, because the check reads text files and does not run `pdftotext`. | added 2026-12-09, replaces SPEC-3152 |
+| SPEC-3197 | current | non-functional |  | `.claude/rules/test-conventions.md:20` | `deadlock_with/3` closes a deadlock cycle around the request under test, by taking one value, waiting (in a task of its own, since its connection is busy holding that value) until the request is blocked on it, and then taking one the request holds, so that Postgres ends the request and not it | added 2026-12-18 |
+| SPEC-3198 | current | non-functional |  | `.claude/rules/test-conventions.md:20` | `Cake.AccountsConcurrencyPropertyTest`, `CakeWeb.UserSessionControllerConcurrencyTest` and `CakeWeb.UserFormsConcurrencyTest` are the three. | added 2026-12-18, replaces SPEC-1093 |
 
 ## LawSpec laws
 
