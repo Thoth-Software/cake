@@ -203,8 +203,8 @@ defmodule Cake.Accounts do
   both commands.
 
   A username or an email that another request took a moment ago is
-  `{:error, changeset}`, as `register_user/1`'s is, and for the same
-  reasons when the two requests were left waiting on each other.
+  `{:error, changeset}`, as it is for `register_user/1`, whether or not
+  the two requests were left waiting on each other.
 
   ## Examples
 
@@ -803,9 +803,10 @@ defmodule Cake.Accounts do
 
   A token that does not match is `:error`. So is a user who no longer
   exists, whether they were deleted before the call or while it was under
-  way (see `delete_user/1`, "Concurrency"): the link is no longer good. So,
-  for the same reason, is an address another request took a moment ago,
-  even when the two were left waiting on each other and Postgres ended
+  way (see `delete_user/1`, "Concurrency"): the link is no longer good. An
+  address another request took a moment ago is `:error` as well, there
+  being no changeset to carry the refusal, and that is the answer even
+  when the two requests were left waiting on each other and Postgres ended
   this one: the change is made again, once (the same section).
   """
   @doc trace: ["SPEC-1605", "SPEC-1606", "SPEC-1607"]
