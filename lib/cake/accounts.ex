@@ -157,6 +157,12 @@ defmodule Cake.Accounts do
   @doc """
   Registers a user.
 
+  A username or an email that another request took a moment ago is
+  `{:error, changeset}`, with "has already been taken" on the field. That
+  is the answer even when the two requests were left waiting on each other
+  and Postgres ended this one: it is made again, once (see `delete_user/1`,
+  "Concurrency").
+
   ## Examples
 
       iex> register_user(%{field: value})
@@ -195,6 +201,10 @@ defmodule Cake.Accounts do
   expression is evaluated on the running node, which does not have the
   environment of the shell that ran `rpc`. `docs/runbooks/first-admin.md` has
   both commands.
+
+  A username or an email that another request took a moment ago is
+  `{:error, changeset}`, as `register_user/1`'s is, and for the same
+  reasons when the two requests were left waiting on each other.
 
   ## Examples
 
@@ -382,7 +392,9 @@ defmodule Cake.Accounts do
 
   A username or an email that breaks a rule or is already taken, a missing
   email, or a role that is neither `:member` nor `:admin`, is
-  `{:error, changeset}`.
+  `{:error, changeset}`. So is one another request took a moment ago, even
+  when the two were left waiting on each other and Postgres ended this one:
+  the change is made again, once (see `delete_user/1`, "Concurrency").
 
   Raises `Ecto.NoResultsError` if the user no longer exists.
 
@@ -545,6 +557,27 @@ defmodule Cake.Accounts do
   functions). Each answers as it does for a user who was deleted before the
   call, which its own documentation gives: for confirming by hand, that is
   to raise `Ecto.NoResultsError`.
+
+  One thing no lock here keeps apart is two requests that each claim a
+  username and an email, since neither chooses the order it claims them
+  in. A login being created takes the username index entry and then the
+  email one, the order the indexes were made in. A change to a user writes
+  the new row version first, which is what claims the email the old
+  version holds, and only then the index entries. So a login being created
+  for a free username and a just-taken email can hold the username and
+  wait for the email while a rename of the user who holds that email holds
+  the email and waits for the username. Neither can go on, and Postgres
+  ends one of the two.
+
+  The one it ends is made again, once: `create_user/1`, `register_user/1`,
+  `update_user/2` and `update_user_email/2` each do that, the two that
+  work in a transaction by running the whole of it again. The other
+  request has committed by then — that is what let this one go — so the
+  second attempt finds the username or the email taken and answers as it
+  would have had the two not overlapped. It costs the loser the wait
+  before Postgres looks for the deadlock, a second by default. A second
+  deadlock is not a lost race but something else, and raises, as every
+  deadlock elsewhere in this module does.
 
   All of this relies on two things, both true of every caller there is. The
   database runs at READ COMMITTED, Postgres's default: at REPEATABLE READ a
@@ -770,7 +803,10 @@ defmodule Cake.Accounts do
 
   A token that does not match is `:error`. So is a user who no longer
   exists, whether they were deleted before the call or while it was under
-  way (see `delete_user/1`, "Concurrency"): the link is no longer good.
+  way (see `delete_user/1`, "Concurrency"): the link is no longer good. So,
+  for the same reason, is an address another request took a moment ago,
+  even when the two were left waiting on each other and Postgres ended
+  this one: the change is made again, once (the same section).
   """
   @doc trace: ["SPEC-1605", "SPEC-1606", "SPEC-1607"]
   @spec update_user_email(User.t(), String.t()) :: :ok | :error
