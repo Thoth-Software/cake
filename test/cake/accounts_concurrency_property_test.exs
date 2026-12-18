@@ -863,6 +863,90 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
     end)
   end
 
+  # The boundary of the retry: only a lost race for a username or an email
+  # is made again. A deadlock anywhere else in the context is a cycle
+  # nobody has reasoned about, and so is any other error Postgres ends a
+  # statement with; both reach the caller.
+
+  test "a deletion deadlocked with a change to another user raises, since nothing it claims is contended" do
+    deleted =
+      create_racer("#{@username_prefix}deleted", "#{@username_prefix}deleted@race.example")
+
+    other_user = create_racer("#{@username_prefix}other", "#{@username_prefix}other@race.example")
+
+    # A session stored for the user at log-in refers to their row, which
+    # the deletion has to wait for; the deletion holds the lock every
+    # change under the last-admin rule takes, which a change to the other
+    # user then waits for.
+    other =
+      deadlock_with(
+        fn -> Accounts.generate_user_session_token(deleted) end,
+        fn -> Accounts.update_user_role(other_user, :member) end,
+        self()
+      )
+
+    assert_receive :first_claim_held
+
+    deleting =
+      Task.async(fn -> unboxed(fn -> raised(fn -> Accounts.delete_user(deleted) end) end) end)
+
+    assert {:ok, {:ok, %User{}}} = Task.await(other, 20_000)
+
+    assert {:raised, %Postgrex.Error{postgres: %{code: :deadlock_detected}}} =
+             Task.await(deleting, 20_000)
+
+    assert stored_user(deleted).id == deleted.id
+  end
+
+  test "a login being created whose insert is cancelled raises, and is not made again" do
+    holding =
+      change_and_hold(
+        fn -> Accounts.create_user(creation("#{@username_prefix}holder", @taken_email)) end,
+        self()
+      )
+
+    assert_receive :change_uncommitted
+
+    claiming =
+      Task.async(fn ->
+        unboxed(fn ->
+          raised(fn -> Accounts.create_user(creation(@taken_username, @taken_email)) end)
+        end)
+      end)
+
+    assert await_blocked_or_done(claiming) == :blocked
+    cancel_the_blocked_session()
+
+    assert {:raised, %Postgrex.Error{postgres: %{code: :query_canceled}}} =
+             Task.await(claiming, 20_000)
+
+    send(holding.pid, :commit)
+    assert {:ok, %User{}} = Task.await(holding, 20_000)
+
+    # Made again, the insert would have answered that the email is taken.
+    refute holder_of(@taken_username)
+  end
+
+  # Ends the statement of whichever session is waiting on a lock, the way
+  # an administrator or a statement timeout would: Postgres raises
+  # `57014`, which is not a deadlock and not a lost race.
+  defp cancel_the_blocked_session do
+    unboxed(fn ->
+      Repo.query!("""
+      SELECT pg_cancel_backend(pid) FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'
+      """)
+    end)
+  end
+
+  # What a request raised, so that a test can assert on it rather than be
+  # killed by the task it ran in.
+  defp raised(request) do
+    request.()
+  rescue
+    error -> {:raised, error}
+  end
+
   defp errors(%Ecto.Changeset{} = changeset), do: Cake.DataCase.errors_on(changeset)
 
   # ---------------------------------------------------------------------------
