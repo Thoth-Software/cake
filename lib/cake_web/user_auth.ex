@@ -49,7 +49,8 @@ defmodule CakeWeb.UserAuth do
   username or password.
   """
   @doc trace: ["SPEC-3065", "SPEC-3066", "SPEC-3067"]
-  @spec log_in_user(Plug.Conn.t(), User.t(), map()) :: {:ok, Plug.Conn.t()} | {:error, :gone}
+  @spec log_in_user(Plug.Conn.t(), User.t(), map()) ::
+          {:ok, Plug.Conn.t()} | {:error, :gone | :stale}
   def log_in_user(conn, user, params \\ %{}) do
     with {:ok, token} <- Accounts.generate_user_session_token(user) do
       user_return_to = get_session(conn, :user_return_to)

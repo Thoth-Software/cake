@@ -100,9 +100,9 @@ defmodule CakeWeb.UserResetPasswordLive do
          |> put_flash(:info, "Password reset successfully.")
          |> redirect(to: ~p"/users/log_in")}
 
-      # Deleted since the page opened: the link is no better than one that
-      # was never good.
-      {:error, :gone} ->
+      # Deleted since the page opened, or the link ended by another change
+      # in the meantime: no better than one that was never good.
+      {:error, reason} when reason in [:gone, :stale] ->
         {:noreply, refuse_link(socket)}
 
       {:error, %Ecto.Changeset{} = changeset} ->

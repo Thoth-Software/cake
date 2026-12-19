@@ -1052,8 +1052,13 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
 
       assert {:ok, %User{}} = deletion
 
+      # A password change among the requests ends a session stored in the
+      # same instant, whichever of the two the database takes first (#434).
+      changed_password? = Enum.any?(requests, &(&1 in [:change_password, :set_password]))
+
       for {request, answer} <- Enum.zip(requests, answers) do
-        assert answer == gone_answer(request) or answered_for_user?(request, answer),
+        assert answer == gone_answer(request) or answered_for_user?(request, answer) or
+                 ended_by_a_password_change?(request, answer, changed_password?),
                "#{inspect(request)} was answered #{inspect(answer)}"
       end
 
@@ -1078,6 +1083,16 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
     do: match?({:ok, token} when is_binary(token), answer)
 
   defp answered_for_user?(_mailing, answer), do: match?({:ok, %Swoosh.Email{}}, answer)
+
+  # A session stored in the instant the same user's password is changed
+  # does not outlive the change (#434). The two are ordered by the user's
+  # row, so one of them is second: a session stored first is deleted with
+  # the user's other tokens, and one that would be stored after the change
+  # finds a password that is not the one whose owner it is storing a
+  # session for, and is refused. A link used up in the same way is `:error`
+  # already, as the answer above for a user who is gone.
+  defp ended_by_a_password_change?(:store_session, {:error, :stale}, true), do: true
+  defp ended_by_a_password_change?(_request, _answer, _changed_password?), do: false
 
   # #435, as the issue describes it: a login is created for a username and
   # an email that are both free when it looks, while the user who is given

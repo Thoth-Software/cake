@@ -815,14 +815,30 @@ defmodule Cake.Accounts do
     context = "change:#{user.email}"
 
     with {:ok, query} <- UserToken.verify_change_email_token_query(token, context),
-         %UserToken{sent_to: email} <- Repo.one(query),
+         %UserToken{} <- Repo.one(query),
          {:ok, _changed} <-
            retrying_a_deadlock_once(fn ->
-             with_user_locked(user, &change_email(&1, email, context))
+             with_user_locked(user, &change_email_if_still_good(&1, query, context))
            end) do
       :ok
     else
       _ -> :error
+    end
+  end
+
+  # The link again, under the user's row: the address it was issued from
+  # has to be the one the user has now, and its token has to still be
+  # there. Between the read above and this one, a password change can have
+  # deleted the token, and an admin can have typed another address for the
+  # user — which would leave this link changing an address that is no
+  # longer theirs, to one nobody has proved is. Either is `:stale`, and the
+  # caller answers `:error`, as it does for a link that was never good.
+  defp change_email_if_still_good(%User{} = current, query, context) do
+    with true <- context == "change:#{current.email}",
+         %UserToken{sent_to: email} <- Repo.one(query) do
+      change_email(current, email, context)
+    else
+      _ -> {:error, :stale}
     end
   end
 
@@ -925,12 +941,16 @@ defmodule Cake.Accounts do
   # user as the caller handed them in, and the lock is there only so that
   # the row cannot go before it is written.
   defp set_password(%User{} = user, %Ecto.Changeset{} = changeset) do
-    with_user_locked(user, fn %User{} ->
-      with {:ok, changed} <- Repo.update(changeset) do
-        _ = Repo.delete_all(UserToken.by_user_and_contexts_query(user, :all))
-        {:ok, changed}
-      end
-    end)
+    with_user_locked(user, fn %User{} -> write_password(user, changeset) end)
+  end
+
+  # The write itself, in a transaction that already holds the user's row:
+  # the password, and then every token the old one opened.
+  defp write_password(%User{} = user, %Ecto.Changeset{} = changeset) do
+    with {:ok, changed} <- Repo.update(changeset) do
+      _ = Repo.delete_all(UserToken.by_user_and_contexts_query(user, :all))
+      {:ok, changed}
+    end
   end
 
   ## Session
@@ -952,11 +972,34 @@ defmodule Cake.Accounts do
 
   """
   @doc trace: ["SPEC-1616"]
-  @spec generate_user_session_token(User.t()) :: {:ok, binary()} | {:error, :gone}
+  @spec generate_user_session_token(User.t()) :: {:ok, binary()} | {:error, :gone | :stale}
   def generate_user_session_token(user) do
     {token, user_token} = UserToken.build_session_token(user)
 
-    with :ok <- store_token(user_token), do: {:ok, token}
+    with :ok <- store_session_token(user, user_token), do: {:ok, token}
+  end
+
+  # Stores a session for the user whose password the caller just checked,
+  # under their row, and only while the password it checked is still
+  # theirs. Nothing else orders the two: the reference a token makes to a
+  # user takes a lock a password change does not hold, and the change's
+  # `delete_all` cannot see a row that is not committed yet, so without the
+  # row here a session stored in that instant outlives the change it should
+  # not have survived (#434). With it, one of the two goes first: a session
+  # stored before the change is deleted with the rest, and one that would
+  # be stored after it finds a hash that is not the one it checked, which
+  # is `{:error, :stale}`.
+  defp store_session_token(%User{hashed_password: checked} = user, %UserToken{} = user_token) do
+    locked =
+      with_user_locked(user, fn
+        %User{hashed_password: ^checked} = current ->
+          with :ok <- store_token(user_token), do: {:ok, current}
+
+        %User{} ->
+          {:error, :stale}
+      end)
+
+    with {:ok, %User{}} <- locked, do: :ok
   end
 
   # Stores a token for a user, who can be gone by now: deleted since the
@@ -1048,10 +1091,22 @@ defmodule Cake.Accounts do
   def confirm_user(token) do
     with {:ok, query} <- UserToken.verify_email_token_query(token, "confirm"),
          %User{} = user <- Repo.one(query),
-         {:ok, confirmed} <- with_user_locked(user, &confirm/1) do
+         {:ok, confirmed} <- with_user_locked(user, &confirm_if_still_good(&1, query)) do
       {:ok, confirmed}
     else
       _ -> :error
+    end
+  end
+
+  # The link again, under the user's row. `query` finds the user only while
+  # the token is there and was sent to the address they have, so running it
+  # a second time answers both of the ways this link can have stopped being
+  # good while the call waited: a password change or another confirmation
+  # deleted the token, or an admin changed the address it was sent to.
+  defp confirm_if_still_good(%User{} = current, query) do
+    case Repo.one(query) do
+      %User{} -> confirm(current)
+      nil -> {:error, :stale}
     end
   end
 
@@ -1181,7 +1236,28 @@ defmodule Cake.Accounts do
   @doc trace: ["SPEC-3200"]
   @spec reset_user_password(User.t(), binary(), map()) ::
           {:ok, User.t()} | {:error, :gone | :stale | Ecto.Changeset.t()}
-  def reset_user_password(user, _token, attrs) do
-    set_password(user, User.password_changeset(user, attrs))
+  def reset_user_password(user, token, attrs) do
+    changeset = User.password_changeset(user, attrs)
+
+    case UserToken.verify_email_token_query(token, "reset_password") do
+      {:ok, query} -> set_password_under_link(user, query, changeset)
+      :error -> {:error, :stale}
+    end
+  end
+
+  # The link again, under the user's row, before the password it asks for
+  # is written. The page read it when it opened and writes when the form is
+  # submitted, and in between another change can have ended it: a password
+  # change or reset deletes every token the user has. `query` finds the
+  # user only while the token is there, so a link that has been used up, or
+  # ended by another change, is `{:error, :stale}` — the answer the page
+  # gives for a link it would not accept when it opened.
+  defp set_password_under_link(%User{} = user, query, %Ecto.Changeset{} = changeset) do
+    with_user_locked(user, fn %User{id: id} ->
+      case Repo.one(query) do
+        %User{id: ^id} -> write_password(user, changeset)
+        _ -> {:error, :stale}
+      end
+    end)
   end
 end
