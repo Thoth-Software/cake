@@ -52,6 +52,8 @@ Seven LiveViews. A user logs in with a username. Every user also has an email, a
 
 **A username or an email taken meanwhile.** Registration and the admin panel's new-login form both claim a username and an email, and either can be taken while the form is being filled in or submitted. The page says "has already been taken" on the field, whichever request got there first. That holds even when the two requests were left waiting on each other and Postgres ended this one, which is the case the registration page would otherwise go down for, having no rescue around its save: `Cake.Accounts` makes the claim again rather than raising (`delete_user/1`'s `@doc`, under "Concurrency"), and the page sees the refusal it would have seen a moment either way.
 
+**A link or a session ended meanwhile.** A new password ends every link and session the user has, and an admin's edit of the email ends the links mailed to the old address. A link already being followed, or a log-in already past its password check, can reach the database after that, and neither may be honoured: the confirmation and email-change links answer as they do for a link that was never good, the reset page sends the user back with "Reset password link is invalid or it has expired.", and the log-in answers as for a wrong username or password, so it still says nothing of whether the username existed. `Cake.Accounts` decides all of it under the user's row; `delete_user/1`'s `@doc` says how, under "Concurrency".
+
 Nothing closes the self-service pages on a public deployment yet (#367), so all seven are open.
 
 ### The App Shell

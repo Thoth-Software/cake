@@ -41,12 +41,14 @@ defmodule CakeWeb.UserAuth do
   if you are not using LiveView.
 
   The session is stored for the user first
-  (`Cake.Accounts.generate_user_session_token/1`), and that can find them
-  gone: deleted since the caller checked their password. That is
-  `{:error, :gone}`, and nothing has been done to the conn: no session is
-  renewed, no cookie written, no redirect sent. What to answer is the
-  caller's: `CakeWeb.UserSessionController` answers as for a wrong
-  username or password.
+  (`Cake.Accounts.generate_user_session_token/1`), and that can refuse it.
+  The user can be gone, deleted since the caller checked their password:
+  `{:error, :gone}`. Or their password can have been changed in that same
+  instant, and a session the old one opened must not outlive the change:
+  `{:error, :stale}`. On either, nothing has been done to the conn: no
+  session is renewed, no cookie written, no redirect sent. What to answer
+  is the caller's: `CakeWeb.UserSessionController` answers both as for a
+  wrong username or password.
   """
   @doc trace: ["SPEC-3065", "SPEC-3066", "SPEC-3067"]
   @spec log_in_user(Plug.Conn.t(), User.t(), map()) ::
@@ -344,10 +346,12 @@ defmodule CakeWeb.UserAuth do
   its session and subscribe too late to hear; so a mount looks the session
   up once more after it has subscribed.
 
-  What this does not cover is a log-in in flight: a request that checked
-  the old password before it was changed and stores its session after the
-  others were deleted. That is `Cake.Accounts`'s to close, not this
-  function's.
+  A log-in in flight — one that checked the old password before it was
+  changed and would store its session after the others were deleted — is
+  closed in `Cake.Accounts`, not here: `generate_user_session_token/1`
+  stores a session under the user's row, and only while the stored
+  password is still the one it checked, so there is no such session for
+  this function to miss (`Cake.Accounts.delete_user/1`, "Concurrency").
   """
   @doc trace: ["SPEC-0622", "SPEC-0644", "SPEC-0684"]
   @spec end_live_sessions(User.t()) :: :ok

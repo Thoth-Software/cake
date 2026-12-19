@@ -546,9 +546,8 @@ defmodule Cake.Accounts do
   it deletes, by a caller that read them a moment ago or a page that read
   them when it opened. None of what follows takes the advisory lock, and
   none of it fails on a write that finds nothing to write. What writes the
-  user reads
-  them first with their row locked, in the same transaction, so the
-  deletion waits for the change or the change for the deletion: a
+  user reads them first with their row locked, in the same transaction, so
+  the deletion waits for the change or the change for the deletion: a
   confirmation (by hand, or by `confirm_user/1`), a changed email
   (`update_user_email/2`), a new password (`update_user_password/3`,
   `set_user_password/2`, `reset_user_password/3`). What stores a token for
@@ -557,6 +556,23 @@ defmodule Cake.Accounts do
   functions). Each answers as it does for a user who was deleted before the
   call, which its own documentation gives: for confirming by hand, that is
   to raise `Ecto.NoResultsError`.
+
+  A change that ends a user's links or sessions can be overtaken by one of
+  them already under way. A new password deletes every token the user has,
+  and an admin's edit of the email leaves the links mailed to the old
+  address asking for an address that is no longer theirs. But a link was
+  read before the row was locked and not looked at again, and a session was
+  stored without taking the row at all, so either could be honoured after
+  the change that should have ended it (#434). Each now reads again under
+  the row. `confirm_user/1`, `update_user_email/2` and
+  `reset_user_password/3` look the link's token up a second time inside the
+  transaction that holds the lock, where no other change to that user is
+  half-made: a link that has gone, or that no longer matches the user, is
+  refused there. `generate_user_session_token/1` takes the row before it
+  writes the token, and stores the session only while the stored password
+  is still the one whose owner the caller checked. One of the two is second
+  either way: a session stored before the change goes with the user's other
+  tokens, and one that would be stored after it is refused.
 
   One thing no lock here keeps apart is two requests that each claim a
   username and an email, since neither chooses the order it claims them
@@ -642,11 +658,13 @@ defmodule Cake.Accounts do
   # demoted or deleted.
   #
   # `FOR NO KEY UPDATE` is the lock a change of role or of confirmation
-  # takes anyway, and it holds up nobody who only refers to the user, as
-  # logging in does when it stores a session. A rename, a changed email and
-  # a deletion take the stronger lock when they write, as they did before
-  # the row was locked here, and wait then for anyone storing a session for
-  # the user.
+  # takes anyway, and it holds up nothing that only refers to the user, as
+  # a mailed link does when its token is stored. A log-in storing a session
+  # takes this same lock since #434, so a change of role does hold one up,
+  # for as long as the change runs. A rename, a changed email and a
+  # deletion take the stronger lock when they write, as they did before the
+  # row was locked here, and wait then for anyone storing a session for the
+  # user.
   #
   # Nothing that locks a user's row takes the advisory lock afterwards, so
   # the two cannot wait on each other. And everything else that writes both
@@ -803,7 +821,11 @@ defmodule Cake.Accounts do
 
   A token that does not match is `:error`. So is a user who no longer
   exists, whether they were deleted before the call or while it was under
-  way (see `delete_user/1`, "Concurrency"): the link is no longer good. An
+  way (see `delete_user/1`, "Concurrency"): the link is no longer good. So
+  is a link that was good when its token was read and is not when the
+  change is made, because a password change in the same instant deleted it
+  or an admin gave the user another address, which would leave this link
+  changing one that is no longer theirs (the same section). An
   address another request took a moment ago is `:error` as well, there
   being no changeset to carry the refusal, and that is the answer even
   when the two requests were left waiting on each other and Postgres ended
@@ -931,9 +953,10 @@ defmodule Cake.Accounts do
   end
 
   # Stores the password a changeset holds, already hashed, and deletes the
-  # user's sessions and other tokens with it: what the old password opened
-  # and the database knew of when this ran. A session being stored at that
-  # moment is not waited for, and outlives the change.
+  # user's sessions and other tokens with it: what the old password opened.
+  # A session being stored at that very moment takes the same row
+  # (`generate_user_session_token/1`), so it is waited for and deleted with
+  # the rest, or refused once this commits: none outlives the change.
   #
   # The changeset is made, and the password hashed, before the transaction
   # opens: hashing is slow on purpose, and the user's row stays locked for
@@ -962,6 +985,13 @@ defmodule Cake.Accounts do
   They can have been deleted since the caller read them, as a log-in reads
   them to check the password, or while the token waited on their deletion.
 
+  `user` is the user whose password the caller checked, and their stored
+  password has to still be that one: a password changed in the same
+  instant is `{:error, :stale}`, and no session is stored, since a session
+  the old password opened must not outlive it (see `delete_user/1`,
+  "Concurrency"). A caller holding a user they read earlier for some other
+  reason gets the same answer, and should read them again.
+
   ## Examples
 
       iex> generate_user_session_token(user)
@@ -969,6 +999,9 @@ defmodule Cake.Accounts do
 
       iex> generate_user_session_token(deleted_user)
       {:error, :gone}
+
+      iex> generate_user_session_token(user_whose_password_just_changed)
+      {:error, :stale}
 
   """
   @doc trace: ["SPEC-1616"]
@@ -1085,6 +1118,12 @@ defmodule Cake.Accounts do
   A token that does not match is `:error`. So is a user who no longer
   exists, whether they were deleted before the call or while it was under
   way (see `delete_user/1`, "Concurrency"): the link is no longer good.
+
+  The link has to still be good when the confirmation is written, not only
+  when the token is read: a password change or another confirmation in the
+  same instant deletes it, and an admin can give the user an address it was
+  not sent to. Either is `:error`, and nothing is confirmed (the same
+  section).
   """
   @doc trace: ["SPEC-1622", "SPEC-1623", "SPEC-1624"]
   @spec confirm_user(binary()) :: {:ok, User.t()} | :error
