@@ -1064,6 +1064,76 @@ defmodule Cake.AccountsTest do
     end
   end
 
+  describe "reset_user_password/3" do
+    setup do
+      user = user_fixture()
+
+      token =
+        extract_user_token(fn url ->
+          Accounts.deliver_user_reset_password_instructions(user, url)
+        end)
+
+      %{user: user, token: token}
+    end
+
+    test "sets the password and deletes every token the user has", %{user: user, token: token} do
+      {:ok, _session} = Accounts.generate_user_session_token(user)
+
+      {:ok, reset} = Accounts.reset_user_password(user, token, %{password: "new valid password"})
+
+      assert is_nil(reset.password)
+      assert Accounts.get_user_by_email_and_password(user.email, "new valid password")
+      refute Repo.get_by(UserToken, user_id: user.id)
+    end
+
+    test "validates the password, and leaves the link good", %{user: user, token: token} do
+      {:error, changeset} =
+        Accounts.reset_user_password(user, token, %{
+          password: "not valid",
+          password_confirmation: "another"
+        })
+
+      assert %{
+               password: ["should be at least 12 character(s)"],
+               password_confirmation: ["does not match password"]
+             } = errors_on(changeset)
+
+      assert Repo.get_by(UserToken, user_id: user.id)
+    end
+
+    test "refuses a token that is not even one to look up", %{user: user} do
+      assert Accounts.reset_user_password(user, "not a token", %{
+               password: "new valid password"
+             }) == {:error, :stale}
+
+      refute Accounts.get_user_by_email_and_password(user.email, "new valid password")
+    end
+
+    test "refuses a token that is one to look up and matches nothing", %{user: user} do
+      assert Accounts.reset_user_password(user, "oops", %{password: "new valid password"}) ==
+               {:error, :stale}
+
+      refute Accounts.get_user_by_email_and_password(user.email, "new valid password")
+    end
+
+    test "refuses a link whose token has gone, as a second submit of one form does",
+         %{user: user, token: token} do
+      {:ok, _reset} = Accounts.reset_user_password(user, token, %{password: "new valid password"})
+
+      assert Accounts.reset_user_password(user, token, %{password: "a third long password"}) ==
+               {:error, :stale}
+
+      assert Accounts.get_user_by_email_and_password(user.email, "new valid password")
+    end
+
+    test "refuses a link for an address the user no longer has", %{user: user, token: token} do
+      {:ok, _changed} = Accounts.update_user(user, %{email: "moved-#{user.email}"})
+
+      assert Accounts.reset_user_password(user, token, %{password: "new valid password"}) ==
+               {:error, :stale}
+    end
+  end
+
   describe "set_user_password/2" do
     setup do
       %{user: user_fixture()}
