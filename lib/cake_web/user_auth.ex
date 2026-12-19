@@ -326,7 +326,7 @@ defmodule CakeWeb.UserAuth do
   Sends every live page `user` has open to the log-in page.
 
   Call it after the user's sessions have been deleted: when an admin sets
-  their password (`Cake.Accounts.reset_user_password/2`) or deletes them
+  their password (`Cake.Accounts.set_user_password/2`) or deletes them
   (`Cake.Accounts.delete_user/1`). Deleting the session rows stops the next
   request and the next mount; this stops the pages that are already open,
   which would otherwise go on working until they were next navigated.

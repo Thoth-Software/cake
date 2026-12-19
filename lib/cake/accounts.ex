@@ -377,7 +377,7 @@ defmodule Cake.Accounts do
   Changes a user's username, email and role, as an admin does from the panel.
 
   Nothing else is changed: a password or a confirmation among the attributes
-  is ignored. (An admin sets a password with `reset_user_password/2`, which
+  is ignored. (An admin sets a password with `set_user_password/2`, which
   also ends the user's sessions, and a confirmation with
   `set_user_confirmed/3`.) A changed email leaves the user confirmed or not,
   as they were: the admin vouches for the address they type, as for a login
@@ -551,8 +551,8 @@ defmodule Cake.Accounts do
   deletion waits for the change or the change for the deletion: a
   confirmation (by hand, or by `confirm_user/1`), a changed email
   (`update_user_email/2`), a new password (`update_user_password/3`,
-  `reset_user_password/2`). What stores a token for the user has its
-  reference to them refused: a session at log-in
+  `set_user_password/2`, `reset_user_password/3`). What stores a token for
+  the user has its reference to them refused: a session at log-in
   (`generate_user_session_token/1`), a mailed link (the three `deliver_*`
   functions). Each answers as it does for a user who was deleted before the
   call, which its own documentation gives: for confirming by hand, that is
@@ -1122,8 +1122,13 @@ defmodule Cake.Accounts do
   end
 
   @doc """
-  Resets the user password, and deletes the user's sessions and other
-  tokens with it.
+  Sets a user's password, and deletes their sessions and other tokens with
+  it.
+
+  This is the admin panel's way, where there is no link to check: the admin
+  types the password. A user changes their own with
+  `update_user_password/3`, and follows a mailed link with
+  `reset_user_password/3`.
 
   A user who no longer exists is `{:error, :gone}`, whether they were
   deleted before the call or while it was under way (see `delete_user/1`,
@@ -1131,20 +1136,52 @@ defmodule Cake.Accounts do
 
   ## Examples
 
-      iex> reset_user_password(user, %{password: "new long password", password_confirmation: "new long password"})
+      iex> set_user_password(user, %{password: "new long password", password_confirmation: "new long password"})
       {:ok, %User{}}
 
-      iex> reset_user_password(user, %{password: "valid", password_confirmation: "not the same"})
+      iex> set_user_password(user, %{password: "valid", password_confirmation: "not the same"})
       {:error, %Ecto.Changeset{}}
 
-      iex> reset_user_password(deleted_user, %{password: "new long password"})
+      iex> set_user_password(deleted_user, %{password: "new long password"})
       {:error, :gone}
 
   """
-  @doc trace: ["SPEC-0619", "SPEC-0820", "SPEC-1629"]
-  @spec reset_user_password(User.t(), map()) ::
+  @doc trace: ["SPEC-3199", "SPEC-0820", "SPEC-1629"]
+  @spec set_user_password(User.t(), map()) ::
           {:ok, User.t()} | {:error, :gone | Ecto.Changeset.t()}
-  def reset_user_password(user, attrs) do
+  def set_user_password(user, attrs) do
+    set_password(user, User.password_changeset(user, attrs))
+  end
+
+  @doc """
+  Resets the user password by the mailed link, and deletes the user's
+  sessions and other tokens with it.
+
+  `token` is the link's, as the page that opened it was given it. It is
+  checked again here, under the user's row: a link that another change has
+  ended by the time the form is submitted is `{:error, :stale}`, the answer
+  a link that was never good gets when the page opens.
+
+  A user who no longer exists is `{:error, :gone}`, whether they were
+  deleted before the call or while it was under way (see `delete_user/1`,
+  "Concurrency").
+
+  ## Examples
+
+      iex> reset_user_password(user, token, %{password: "new long password", password_confirmation: "new long password"})
+      {:ok, %User{}}
+
+      iex> reset_user_password(user, token, %{password: "valid", password_confirmation: "not the same"})
+      {:error, %Ecto.Changeset{}}
+
+      iex> reset_user_password(user, used_token, %{password: "new long password"})
+      {:error, :stale}
+
+  """
+  @doc trace: ["SPEC-3200"]
+  @spec reset_user_password(User.t(), binary(), map()) ::
+          {:ok, User.t()} | {:error, :gone | :stale | Ecto.Changeset.t()}
+  def reset_user_password(user, _token, attrs) do
     set_password(user, User.password_changeset(user, attrs))
   end
 end

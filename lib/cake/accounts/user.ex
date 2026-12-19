@@ -303,7 +303,7 @@ defmodule Cake.Accounts.User do
       validations on a LiveView form), this option can be set to `false`.
       Defaults to `true`.
   """
-  @doc trace: ["SPEC-0619", "SPEC-0820", "SPEC-1609"]
+  @doc trace: ["SPEC-3199", "SPEC-0820", "SPEC-1609"]
   @spec password_changeset(%__MODULE__{}, map(), keyword()) :: Ecto.Changeset.t()
   def password_changeset(user, attrs, opts \\ []) do
     user

@@ -9,7 +9,7 @@ defmodule CakeWeb.Admin.UserLive.Form do
       role, and no password (`Cake.Accounts.update_user/2`). A changed email
       leaves the login confirmed or not, as it was;
     * `:password`, at `/admin/users/:id/password`: a new password and
-      nothing else (`Cake.Accounts.reset_user_password/2`). It ends every
+      nothing else (`Cake.Accounts.set_user_password/2`). It ends every
       session the user has, and sends their open pages to the log-in page
       (`CakeWeb.UserAuth.end_live_sessions/1`), so the old password stops
       working everywhere at once.
@@ -43,7 +43,7 @@ defmodule CakeWeb.Admin.UserLive.Form do
   (in a hook, in the template, in LiveView itself) still prints the event.
   Closing that for every page is #399.
   """
-  @moduledoc trace: ["SPEC-0617", "SPEC-0618", "SPEC-0619"]
+  @moduledoc trace: ["SPEC-0617", "SPEC-0618", "SPEC-3199"]
 
   use CakeWeb, :live_view
 
@@ -268,7 +268,7 @@ defmodule CakeWeb.Admin.UserLive.Form do
   end
 
   defp save_user(socket, :password, user_params) do
-    case Accounts.reset_user_password(socket.assigns.user, user_params) do
+    case Accounts.set_user_password(socket.assigns.user, user_params) do
       {:ok, user} ->
         :ok = UserAuth.end_live_sessions(user)
 
