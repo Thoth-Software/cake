@@ -334,6 +334,9 @@ defmodule CakeWeb.UserAuth do
   request and the next mount; this stops the pages that are already open,
   which would otherwise go on working until they were next navigated.
 
+  A user changing their own password wants `end_other_live_sessions/1`
+  instead: the page making the change has to stay where it is.
+
   A page that finds its own user deleted calls it too, as the settings page
   does: the deletion need not have come from the admin panel, and then
   nothing has told the user's open pages. The page that calls it is one of

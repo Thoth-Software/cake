@@ -3,6 +3,14 @@ defmodule CakeWeb.UserSettingsLive do
   The account settings page, at `/users/settings`, for a logged-in user. It
   shows the username, with no field to change it, and two forms.
 
+  Both forms ask for the current password, and the context checks it
+  against the user this page read when it mounted. A password changed
+  since then — by the user in another tab, by an admin, by the mailed
+  reset link — leaves that check going by a hash the database no longer
+  holds, so both are settled against the stored one and refuse the old
+  password on the current-password field, as they refuse one that was
+  never right (#432).
+
   The email form (new email, current password) does not change the email:
   once `Cake.Accounts.apply_user_email/3` accepts it, a link is mailed to
   the new address. The link opens this LiveView at
@@ -14,7 +22,11 @@ defmodule CakeWeb.UserSettingsLive do
   `Cake.Accounts.update_user_password/3`. A change deletes the user's
   sessions, this one included, so the browser then posts the form to
   `CakeWeb.UserSessionController` with `_action=password_updated`, which
-  logs the user in again and returns them here.
+  logs the user in again and returns them here. The user's *other* open
+  pages are sent to the log-in page
+  (`CakeWeb.UserAuth.end_other_live_sessions/1`): each is holding a
+  password that no longer opens the account, and only this page has a
+  form to post.
 
   The user can be deleted while the page is open. A form finds them gone
   when it reaches the database: the password form whenever it is

@@ -11,7 +11,7 @@ Rules:
 - **Line numbers are hints.** `mix cake.trace` checks that each current or planned quote is somewhere in its file; the line is where it was when the fragment was registered, and an edit that only moves it needs no change here.
 - The security overview's line numbers are those of `pdftotext cake_security_overview.pdf -`.
 
-3201 IDs: 2991 current, 142 retired, 67 planned, 1 rejected. Next free ID: SPEC-3202.
+3203 IDs: 2992 current, 143 retired, 67 planned, 1 rejected. Next free ID: SPEC-3204.
 
 ## Prose
 
@@ -661,7 +661,7 @@ Rules:
 | SPEC-0642 | current | constraint |  | `docs/architecture/web.md:33` | Neither needs the authentication plug or hook before it. |  |
 | SPEC-0643 | current | constraint |  | `docs/architecture/web.md:33` | Both read the user, and so the role, from the database on each request and each mount, so a demotion takes effect on the user's next navigation |  |
 | SPEC-0644 | current | behaviour |  | `docs/architecture/web.md:33` | `end_live_sessions/1` sends a user's open pages to the log-in page when an admin sets their password or deletes them, or when the settings page finds its user deleted |  |
-| SPEC-0645 | current | behaviour |  | `docs/architecture/web.md:33` | a password the user changes or resets themselves deletes their sessions without it |  |
+| SPEC-0645 | retired | behaviour |  | `docs/architecture/web.md:33` | a password the user changes or resets themselves deletes their sessions without it | quote no longer in source; replaced by SPEC-3202 and SPEC-3203 |
 | SPEC-0646 | current | constraint |  | `docs/architecture/web.md:33` | `:ensure_admin` looks the session up again on every event of a connected admin page |  |
 | SPEC-0647 | current | constraint |  | `docs/architecture/web.md:33` | These `live_session` hooks are the only access check on a LiveView mount (no LiveView declares its own `on_mount`) |  |
 | SPEC-0648 | current | constraint |  | `docs/architecture/web.md:33` | so they must run on every connected mount; `CakeWeb.LiveJoinAuthorizationTest` pins that a join without a URL cannot skip them |  |
@@ -1470,6 +1470,8 @@ Rules:
 | SPEC-3198 | current | non-functional |  | `.claude/rules/test-conventions.md:20` | `Cake.AccountsConcurrencyPropertyTest`, `CakeWeb.UserSessionControllerConcurrencyTest` and `CakeWeb.UserFormsConcurrencyTest` are the three. | added 2026-12-18, replaces SPEC-1093 |
 | SPEC-3199 | current | behaviour |  | `docs/architecture/web.md:27` | `:password` at `/admin/users/:id/password` (a new password and nothing else; `Cake.Accounts.set_user_password/2`) | added 2026-12-19, replaces SPEC-0619 |
 | SPEC-3200 | current | behaviour |  | `docs/architecture/web.md:45` | The token from the reset mail, which the form hands back to `Cake.Accounts.reset_user_password/3` when it is submitted: a link another change has ended by then is refused, as one that was never good is. | added 2026-12-19 |
+| SPEC-3202 | current | behaviour |  | `docs/architecture/web.md:33` | `end_other_live_sessions/1` is the same but for the page that calls it, which is what a user changing their own password on the settings page needs, that page having to stay to post its form to the log-in action | added 2026-12-20, replaces SPEC-0645 |
+| SPEC-3203 | current | behaviour |  | `docs/architecture/web.md:33` | a password reset by the mailed link ends the sessions without either, the user having no page of their own open to keep | added 2026-12-20, replaces SPEC-0645 |
 
 ## LawSpec laws
 

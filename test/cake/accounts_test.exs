@@ -992,6 +992,23 @@ defmodule Cake.AccountsTest do
       assert %{current_password: ["is not valid"]} = errors_on(changeset)
     end
 
+    # Both refusals are the same one, so they are not said twice.
+    test "says the current password is not valid once where it is both wrong and stale", %{
+      user: user
+    } do
+      {:ok, _changed} =
+        Accounts.update_user_password(user, valid_user_password(), %{
+          password: "the password set elsewhere"
+        })
+
+      {:error, changeset} =
+        Accounts.update_user_password(user, "not the password either", %{
+          password: "a third valid password"
+        })
+
+      assert errors_on(changeset).current_password == ["is not valid"]
+    end
+
     test "accepts the password again once the user is read afresh", %{user: user} do
       {:ok, _changed} =
         Accounts.update_user_password(user, valid_user_password(), %{

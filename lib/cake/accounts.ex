@@ -794,12 +794,26 @@ defmodule Cake.Accounts do
   Emulates that the email will change without actually changing
   it in the database.
 
+  `password` has to be the user's current password, and `user` the user
+  as the database holds them: the check goes by the hash the struct
+  carries, so a caller holding a user they read earlier — a settings page
+  read when it opened — would be checking against a password that has
+  since been changed. The stored hash is read here and has to still be
+  that one; where it is not, the answer is the one a wrong password
+  gets, and no link is mailed (see `update_user_password/3`, which the
+  same page calls, and `delete_user/1`, "Concurrency").
+
+  A user who no longer exists is `{:error, :gone}`.
+
   ## Examples
 
       iex> apply_user_email(user, "valid password", %{email: ...})
       {:ok, %User{}}
 
       iex> apply_user_email(user, "invalid password", %{email: ...})
+      {:error, %Ecto.Changeset{}}
+
+      iex> apply_user_email(user_read_before_a_password_change, "the old password", %{email: ...})
       {:error, %Ecto.Changeset{}}
 
   """
@@ -937,6 +951,22 @@ defmodule Cake.Accounts do
   @doc """
   Updates the user password, and deletes the user's sessions and other
   tokens with it.
+
+  `password` has to be the user's current password, and `user` the user
+  as the database holds them. The check goes by the hash the struct
+  carries, which a page read when it opened, so it is made good under
+  the user's row: the new password is written only while the stored hash
+  is still the one checked against. A password that was the current one
+  when the caller read the user and is not now is `{:error, changeset}`
+  with `current_password: "is not valid"`, the answer a wrong password
+  gets, and nothing is written — otherwise a page left open across a
+  password change would set a new one with the old, and a user who
+  changed their password because someone else knew it would not have
+  locked them out. A change that set the very same password still makes
+  a page that predates it stale: the salt, and so the hash, is new.
+
+  An admin setting a password checks none, and overrides whatever is
+  stored: that is `set_user_password/2`.
 
   A user who no longer exists is `{:error, :gone}`, whether they were
   deleted before the call or while it was under way (see `delete_user/1`,
