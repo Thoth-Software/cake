@@ -764,6 +764,30 @@ defmodule Cake.AccountsTest do
       assert %{current_password: ["is not valid"]} = errors_on(changeset)
     end
 
+    # #432: the current password is checked against the struct handed in,
+    # which a page read when it opened. A change since then leaves that
+    # check going by a hash the database no longer holds, and the old
+    # password must not mail a link to a new address.
+    test "refuses a current password that is no longer the stored one", %{user: user} do
+      {:ok, _changed} =
+        Accounts.update_user_password(user, valid_user_password(), %{
+          password: "the password set elsewhere"
+        })
+
+      {:error, changeset} =
+        Accounts.apply_user_email(user, valid_user_password(), %{email: unique_user_email()})
+
+      assert %{current_password: ["is not valid"]} = errors_on(changeset)
+    end
+
+    test "is :gone for a user who no longer exists", %{user: user} do
+      Repo.delete!(user)
+
+      assert Accounts.apply_user_email(user, valid_user_password(), %{
+               email: unique_user_email()
+             }) == {:error, :gone}
+    end
+
     test "applies the email without persisting it", %{user: user} do
       email = unique_user_email()
       {:ok, user} = Accounts.apply_user_email(user, valid_user_password(), %{email: email})
@@ -923,6 +947,63 @@ defmodule Cake.AccountsTest do
 
       assert is_nil(user.password)
       assert Accounts.get_user_by_email_and_password(user.email, "new valid password")
+    end
+
+    # #432: the same stale check, on the form that sets the password. A
+    # user who changes their password because someone else knows the old
+    # one has not locked them out while that someone holds a page read
+    # before the change: the old password, there, still sets a new one.
+    test "refuses a current password that is no longer the stored one", %{user: user} do
+      {:ok, _changed} =
+        Accounts.update_user_password(user, valid_user_password(), %{
+          password: "the password set elsewhere"
+        })
+
+      {:error, changeset} =
+        Accounts.update_user_password(user, valid_user_password(), %{
+          password: "the password a stale page would set"
+        })
+
+      assert %{current_password: ["is not valid"]} = errors_on(changeset)
+      assert Accounts.get_user_by_email_and_password(user.email, "the password set elsewhere")
+
+      refute Accounts.get_user_by_email_and_password(
+               user.email,
+               "the password a stale page would set"
+             )
+    end
+
+    # The stored hash is the check, so a change that set the very same
+    # password still leaves a page that predates it stale: a new salt
+    # gives a different hash, and the page is as out of date either way.
+    test "refuses a stale struct even where the password was set to the same string", %{
+      user: user
+    } do
+      {:ok, _changed} =
+        Accounts.update_user_password(user, valid_user_password(), %{
+          password: valid_user_password()
+        })
+
+      {:error, changeset} =
+        Accounts.update_user_password(user, valid_user_password(), %{
+          password: "a third valid password"
+        })
+
+      assert %{current_password: ["is not valid"]} = errors_on(changeset)
+    end
+
+    test "accepts the password again once the user is read afresh", %{user: user} do
+      {:ok, _changed} =
+        Accounts.update_user_password(user, valid_user_password(), %{
+          password: "the password set elsewhere"
+        })
+
+      refreshed = Accounts.get_user!(user.id)
+
+      assert {:ok, %User{}} =
+               Accounts.update_user_password(refreshed, "the password set elsewhere", %{
+                 password: "a third valid password"
+               })
     end
 
     test "deletes all tokens for the given user", %{user: user} do
