@@ -11,7 +11,7 @@ Rules:
 - **Line numbers are hints.** `mix cake.trace` checks that each current or planned quote is somewhere in its file; the line is where it was when the fragment was registered, and an edit that only moves it needs no change here.
 - The security overview's line numbers are those of `pdftotext cake_security_overview.pdf -`.
 
-3200 IDs: 2990 current, 142 retired, 67 planned, 1 rejected. Next free ID: SPEC-3201.
+3201 IDs: 2991 current, 142 retired, 67 planned, 1 rejected. Next free ID: SPEC-3202.
 
 ## Prose
 
@@ -3227,3 +3227,4 @@ Rules:
 | SPEC-3194 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:137` | treats a function a protocol declares as written in source, though Elixir marks it generated | test name; added 2026-12-09 |
 | SPEC-3195 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:145` | fails an operator, and a function defined with call syntax, written in source with no trace | test name; added 2026-12-09 |
 | SPEC-3196 | current | behaviour |  | `test/mix/tasks/cake.trace_test.exs:152` | fails an exemption outside the approved ones on a framework callback too | test name; added 2026-12-09 |
+| SPEC-3201 | current | behaviour |  | `test/cake_web/live/user_settings_live_test.exs:241` | sends the user's other open pages away, and not its own | test name; added 2026-12-20 |

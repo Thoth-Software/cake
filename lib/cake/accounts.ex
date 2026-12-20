@@ -805,12 +805,18 @@ defmodule Cake.Accounts do
   """
   @doc trace: ["SPEC-1598", "SPEC-1599", "SPEC-1600"]
   @spec apply_user_email(User.t(), String.t(), map()) ::
-          {:ok, User.t()} | {:error, Ecto.Changeset.t()}
-  def apply_user_email(user, password, attrs) do
-    user
-    |> User.email_changeset(attrs)
-    |> User.validate_current_password(password)
-    |> Ecto.Changeset.apply_action(:update)
+          {:ok, User.t()} | {:error, :gone | Ecto.Changeset.t()}
+  def apply_user_email(%User{hashed_password: checked} = user, password, attrs) do
+    changeset =
+      user
+      |> User.email_changeset(attrs)
+      |> User.validate_current_password(password)
+
+    case Repo.get(User, user.id) do
+      %User{hashed_password: ^checked} -> Ecto.Changeset.apply_action(changeset, :update)
+      %User{} -> no_longer_the_current_password(changeset)
+      nil -> {:error, :gone}
+    end
   end
 
   @doc """
@@ -957,7 +963,39 @@ defmodule Cake.Accounts do
       |> User.password_changeset(attrs)
       |> User.validate_current_password(password)
 
-    set_password(user, changeset)
+    case set_password_as_checked(user, changeset) do
+      {:error, :stale} -> no_longer_the_current_password(changeset)
+      kept_or_refused -> kept_or_refused
+    end
+  end
+
+  # `set_password/2`, for the caller who checked a current password first.
+  # That check went by the hash on the user they were handed, which a page
+  # read when it opened, so the lock is where it is settled: the password
+  # is written only if the stored hash is still the one that was checked
+  # against, and otherwise the write does not happen (#432).
+  defp set_password_as_checked(%User{hashed_password: checked} = user, changeset) do
+    with_user_locked(user, fn
+      %User{hashed_password: ^checked} -> write_password(user, changeset)
+      %User{} -> {:error, :stale}
+    end)
+  end
+
+  # The password given was the stored one when the caller read the user and
+  # is not now, so the check they made proves nothing. The answer is the one
+  # anybody gets for a password that is not the current one, and not twice
+  # over where that check had already said so.
+  defp no_longer_the_current_password(%Ecto.Changeset{} = changeset) do
+    changeset
+    |> refuse_current_password()
+    |> Ecto.Changeset.apply_action(:update)
+  end
+
+  defp refuse_current_password(%Ecto.Changeset{} = changeset) do
+    case Keyword.fetch(changeset.errors, :current_password) do
+      {:ok, _already_refused} -> changeset
+      :error -> Ecto.Changeset.add_error(changeset, :current_password, "is not valid")
+    end
   end
 
   # Stores the password a changeset holds, already hashed, and deletes the

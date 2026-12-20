@@ -195,6 +195,9 @@ defmodule CakeWeb.UserSettingsLive do
       {:ok, applied_user} ->
         {:noreply, mail_email_change_link(socket, applied_user)}
 
+      {:error, :gone} ->
+        {:noreply, end_sessions(socket)}
+
       {:error, changeset} ->
         {:noreply, assign(socket, :email_form, to_form(Map.put(changeset, :action, :insert)))}
     end
@@ -218,6 +221,12 @@ defmodule CakeWeb.UserSettingsLive do
 
     case Accounts.update_user_password(user, password, user_params) do
       {:ok, user} ->
+        # The change deleted the user's sessions, and their other open
+        # pages are now holding a password that is no longer the stored
+        # one. This page is not sent away with them: it has to stay to
+        # post the form to the log-in action (#432).
+        :ok = UserAuth.end_other_live_sessions(user)
+
         password_form =
           user
           |> Accounts.change_user_password(user_params)
