@@ -833,6 +833,34 @@ defmodule Cake.AccountsTest do
       assert Repo.get!(User, user.id).email == user.email
       assert Repo.get_by(UserToken, user_id: user.id)
     end
+
+    # A link's token is looked up by its own value and the address the
+    # change was asked from, and that address can since have moved to
+    # another login: an address is unique at any one time, not for ever. So
+    # a token says whose it is, and only that user's own link changes their
+    # address. Without the check, whoever holds a link issued for an
+    # address they once had could change the login that has it now, to an
+    # address of their choosing, and have it confirmed.
+    test "does not update email with a token issued to another user", %{email: email} do
+      moved_on = unconfirmed_user_fixture()
+      had_the_address = moved_on.email
+
+      token =
+        extract_user_token(fn url ->
+          Accounts.deliver_user_update_email_instructions(
+            %{moved_on | email: email},
+            had_the_address,
+            url
+          )
+        end)
+
+      {:ok, _moved} = Accounts.update_user(moved_on, %{email: unique_user_email()})
+      has_it_now = unconfirmed_user_fixture(%{email: had_the_address})
+
+      assert Accounts.update_user_email(has_it_now, token) == :error
+      assert Repo.get!(User, has_it_now.id).email == had_the_address
+      assert is_nil(Repo.get!(User, has_it_now.id).confirmed_at)
+    end
   end
 
   describe "change_user_password/2" do

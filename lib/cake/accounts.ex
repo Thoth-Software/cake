@@ -848,16 +848,24 @@ defmodule Cake.Accounts do
     end
   end
 
-  # The link again, under the user's row: the address it was issued from
-  # has to be the one the user has now, and its token has to still be
-  # there. Between the read above and this one, a password change can have
-  # deleted the token, and an admin can have typed another address for the
-  # user — which would leave this link changing an address that is no
-  # longer theirs, to one nobody has proved is. Either is `:stale`, and the
-  # caller answers `:error`, as it does for a link that was never good.
-  defp change_email_if_still_good(%User{} = current, query, context) do
+  # The link again, under the user's row: it has to be this user's own, the
+  # address it was issued from has to be the one they have now, and its
+  # token has to still be there. Between the read above and this one, a
+  # password change can have deleted the token, and an admin can have typed
+  # another address for the user — which would leave this link changing an
+  # address that is no longer theirs, to one nobody has proved is. Any of
+  # the three is `:stale`, and the caller answers `:error`, as it does for
+  # a link that was never good.
+  #
+  # Whose the token is has to be checked because a link is looked up by its
+  # own value and the address the change was asked from, and an address is
+  # unique at any one time, not for ever: the login that had it can have
+  # moved on and another taken it. Without this, whoever holds a link
+  # issued for an address they once had could change the login that has it
+  # now, to an address of their choosing, and have it confirmed.
+  defp change_email_if_still_good(%User{id: id} = current, query, context) do
     with true <- context == "change:#{current.email}",
-         %UserToken{sent_to: email} <- Repo.one(query) do
+         %UserToken{user_id: ^id, sent_to: email} <- Repo.one(query) do
       change_email(current, email, context)
     else
       _ -> {:error, :stale}
