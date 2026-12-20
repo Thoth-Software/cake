@@ -568,11 +568,16 @@ defmodule Cake.Accounts do
   `reset_user_password/3` look the link's token up a second time inside the
   transaction that holds the lock, where no other change to that user is
   half-made: a link that has gone, or that no longer matches the user, is
-  refused there. `generate_user_session_token/1` takes the row before it
-  writes the token, and stores the session only while the stored password
-  is still the one whose owner the caller checked. One of the two is second
-  either way: a session stored before the change goes with the user's other
-  tokens, and one that would be stored after it is refused.
+  refused there. `generate_user_session_token/1` and
+  `deliver_user_update_email_instructions/3` take the row before they
+  write their token, and write it only while the stored password is still
+  the one the caller checked: a log-in checks it to let the user in, and
+  the settings page checks it to issue the link (`apply_user_email/3`).
+  One of the two is second either way: a token written before the change
+  goes with the user's other tokens, and one that would be written after
+  it is refused. A reset or confirmation link is issued against the
+  address rather than a password, so a password change has no claim on
+  one asked for after it.
 
   One thing no lock here keeps apart is two requests that each claim a
   username and an email, since neither chooses the order it claims them
@@ -909,8 +914,17 @@ defmodule Cake.Accounts do
   @doc ~S"""
   Delivers the update email instructions to the given user.
 
-  The link's token is stored first. A user who no longer exists is
-  `{:error, :gone}`: nothing is stored and nothing is mailed.
+  The link's token is stored first, under the user's row and only while
+  their stored password is still the one `user` carries. The link is
+  issued against a current password (`apply_user_email/3`), and a change
+  of it in the instant between that check and this one ends every token
+  the user has; a link stored just after would outlive it, and
+  `update_user_email/2` would honour it, a password change moving neither
+  the address a link is issued from nor whose the token is. That is
+  `{:error, :stale}`.
+
+  A user who no longer exists is `{:error, :gone}`. Either way nothing is
+  stored and nothing is mailed.
 
   ## Examples
 
@@ -923,12 +937,12 @@ defmodule Cake.Accounts do
   """
   @doc trace: ["SPEC-1604"]
   @spec deliver_user_update_email_instructions(User.t(), String.t(), (String.t() -> String.t())) ::
-          {:ok, map()} | {:error, :gone}
+          {:ok, map()} | {:error, :gone | :stale}
   def deliver_user_update_email_instructions(%User{} = user, current_email, update_email_url_fun)
       when is_function(update_email_url_fun, 1) do
     {encoded_token, user_token} = UserToken.build_email_token(user, "change:#{current_email}")
 
-    with :ok <- store_token(user_token) do
+    with :ok <- store_token_as_checked(user, user_token) do
       UserNotifier.deliver_update_email_instructions(user, update_email_url_fun.(encoded_token))
     end
   end
@@ -1030,9 +1044,10 @@ defmodule Cake.Accounts do
 
   # Stores the password a changeset holds, already hashed, and deletes the
   # user's sessions and other tokens with it: what the old password opened.
-  # A session being stored at that very moment takes the same row
-  # (`generate_user_session_token/1`), so it is waited for and deleted with
-  # the rest, or refused once this commits: none outlives the change.
+  # A session, or an email-change link, being written at that very moment
+  # takes the same row (`store_token_as_checked/2`), so it is waited for
+  # and deleted with the rest, or refused once this commits: none outlives
+  # the change.
   #
   # The changeset is made, and the password hashed, before the transaction
   # opens: hashing is slow on purpose, and the user's row stays locked for
@@ -1085,20 +1100,25 @@ defmodule Cake.Accounts do
   def generate_user_session_token(user) do
     {token, user_token} = UserToken.build_session_token(user)
 
-    with :ok <- store_session_token(user, user_token), do: {:ok, token}
+    with :ok <- store_token_as_checked(user, user_token), do: {:ok, token}
   end
 
-  # Stores a session for the user whose password the caller just checked,
-  # under their row, and only while the password it checked is still
-  # theirs. Nothing else orders the two: the reference a token makes to a
-  # user takes a lock a password change does not hold, and the change's
-  # `delete_all` cannot see a row that is not committed yet, so without the
-  # row here a session stored in that instant outlives the change it should
-  # not have survived (#434). With it, one of the two goes first: a session
-  # stored before the change is deleted with the rest, and one that would
-  # be stored after it finds a hash that is not the one it checked, which
-  # is `{:error, :stale}`.
-  defp store_session_token(%User{hashed_password: checked} = user, %UserToken{} = user_token) do
+  # Stores a token for a user whose stored password has to still be the one
+  # the caller checked, under their row. Nothing else orders the two: the
+  # reference a token makes to a user takes a lock a password change does
+  # not hold, and the change's `delete_all` cannot see a row that is not
+  # committed yet, so without the row here a token written in that instant
+  # outlives the change that should have ended it (#434, #432). With it,
+  # one of the two goes first: a token written before the change is deleted
+  # with the rest, and one that would be written after it finds a hash that
+  # is not the one checked, which is `{:error, :stale}` and writes nothing.
+  #
+  # Every token issued against a current password goes through here: the
+  # session a log-in stores once it has checked one, and the link the
+  # settings page mails to change an email. A reset or confirmation link
+  # is issued against the address instead, and a password change has no
+  # claim on one asked for after it.
+  defp store_token_as_checked(%User{hashed_password: checked} = user, %UserToken{} = user_token) do
     locked =
       with_user_locked(user, fn
         %User{hashed_password: ^checked} = current ->

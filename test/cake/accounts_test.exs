@@ -2,6 +2,7 @@ defmodule Cake.AccountsTest do
   use Cake.DataCase
 
   import Cake.AccountsFixtures
+  import Swoosh.TestAssertions
 
   alias Cake.Accounts
   alias Cake.Accounts.User
@@ -812,6 +813,60 @@ defmodule Cake.AccountsTest do
       assert user_token.user_id == user.id
       assert user_token.sent_to == user.email
       assert user_token.context == "change:current@example.com"
+    end
+
+    # #432. The link's token is the last of a user's that was written
+    # without their row: a password change deletes every token they have,
+    # and one stored just after that delete would outlive it. A password
+    # change moves neither the address the link is issued from nor whose
+    # the token is, so `update_user_email/2`'s own rechecks let it
+    # through; the store is where it has to be stopped.
+    test "is :stale where the password changed since the user was read, and stores nothing", %{
+      user: user
+    } do
+      {:ok, _changed} =
+        Accounts.update_user_password(user, valid_user_password(), %{
+          password: "the password set elsewhere"
+        })
+
+      answer =
+        Accounts.deliver_user_update_email_instructions(
+          %{user | email: unique_user_email()},
+          user.email,
+          &"http://example.com/#{&1}"
+        )
+
+      assert answer == {:error, :stale}
+      refute Repo.get_by(UserToken, user_id: user.id)
+      assert_no_email_sent()
+    end
+
+    # The sequence the settings page performs, with the change landing in
+    # the window between its two calls: the form is accepted while the
+    # hash is still current, and the link is stored after the change has
+    # deleted the user's tokens.
+    test "mails no link that would outlive a password change made between the two calls", %{
+      user: user
+    } do
+      taken = "attacker@evil.example"
+      {:ok, applied} = Accounts.apply_user_email(user, valid_user_password(), %{email: taken})
+
+      {:ok, _changed} =
+        Accounts.update_user_password(user, valid_user_password(), %{
+          password: "the password set elsewhere"
+        })
+
+      answer =
+        Accounts.deliver_user_update_email_instructions(
+          applied,
+          user.email,
+          &"http://example.com/#{&1}"
+        )
+
+      assert answer == {:error, :stale}
+      refute Repo.get_by(UserToken, user_id: user.id)
+      assert_no_email_sent()
+      assert Accounts.get_user!(user.id).email == user.email
     end
   end
 

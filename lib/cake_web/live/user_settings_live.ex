@@ -9,7 +9,11 @@ defmodule CakeWeb.UserSettingsLive do
   reset link — leaves that check going by a hash the database no longer
   holds, so both are settled against the stored one and refuse the old
   password on the current-password field, as they refuse one that was
-  never right (#432).
+  never right (#432). The email form has a second moment to cover: the
+  change can land between the form being accepted and the link being
+  stored, and `Cake.Accounts.deliver_user_update_email_instructions/3`
+  then stores nothing. That page is sent to the log-in page, its session
+  having been deleted with the rest, rather than told a link was sent.
 
   The email form (new email, current password) does not change the email:
   once `Cake.Accounts.apply_user_email/3` accepts it, a link is mailed to
@@ -263,7 +267,13 @@ defmodule CakeWeb.UserSettingsLive do
       )
 
     case delivery do
-      {:error, :gone} ->
+      # The user was deleted, or their password changed, between the form
+      # being accepted and the link being stored: no link was stored and
+      # none was mailed (#432). Either way this page's session is over —
+      # deleted with the user, or with the tokens the change ended — so
+      # the page goes where one whose session has ended goes, rather than
+      # say that a link was sent.
+      {:error, reason} when reason in [:gone, :stale] ->
         end_sessions(socket)
 
       # Mailed or not: the page says the same, as it always has.
