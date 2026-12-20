@@ -108,6 +108,35 @@ defmodule CakeWeb.UserResetPasswordLiveTest do
                "error" => "Reset password link is invalid or it has expired."
              }
     end
+
+    test "answers a link another password change ended while the page was open as one it does not accept",
+         %{conn: conn, token: token, user: user} do
+      {:ok, lv, _html} = live(conn, ~p"/users/reset_password/#{token}")
+
+      # The password is changed by another route, which deletes every token
+      # the user has, this link's among them. The page knows nothing of it,
+      # and submits the form it has (#434).
+      {:ok, _changed} =
+        Accounts.update_user_password(user, valid_user_password(), %{
+          password: "changed somewhere else"
+        })
+
+      lv
+      |> form("#reset_password_form",
+        user: %{
+          "password" => "new valid password",
+          "password_confirmation" => "new valid password"
+        }
+      )
+      |> render_submit()
+
+      assert assert_redirect(lv, ~p"/") == %{
+               "error" => "Reset password link is invalid or it has expired."
+             }
+
+      refute Accounts.get_user_by_email_and_password(user.email, "new valid password")
+      assert Accounts.get_user_by_email_and_password(user.email, "changed somewhere else")
+    end
   end
 
   # The notice is an alert, which a screen reader speaks at once: it belongs

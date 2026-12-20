@@ -1,6 +1,7 @@
 defmodule CakeWeb.UserSessionControllerConcurrencyTest do
   @moduledoc """
-  Logging in while the user is deleted (#427).
+  Logging in while the user is deleted (#427), or while their password is
+  changed (#434).
 
   `CakeWeb.UserSessionController` checks the password, then stores a
   session for the user (`CakeWeb.UserAuth.log_in_user/3`). A deletion can
@@ -9,6 +10,12 @@ defmodule CakeWeb.UserSessionControllerConcurrencyTest do
   password, as it is for anyone who tries a moment later. Nothing in the
   answer says that the username existed (`docs/architecture/web.md`, "The
   Account Pages").
+
+  A password change is the other way the user the password check found can
+  stop being the user a session would be stored for. The check reads the
+  old password, still the committed one; the change commits; and the
+  session, were it stored, would outlive it. `Cake.Accounts` refuses it,
+  and the controller answers that refusal as it answers a deletion.
 
   The interleaving is fixed as `Cake.AccountsConcurrencyPropertyTest` fixes
   its own, with `Cake.ConcurrencyHelpers`: the deletion is held uncommitted
@@ -34,6 +41,7 @@ defmodule CakeWeb.UserSessionControllerConcurrencyTest do
 
   @username "login-racer"
   @password "hello world!"
+  @new_password "another long password"
 
   defp delete_racer do
     unboxed(fn -> Repo.delete_all(from u in User, where: u.username == @username) end)
@@ -93,5 +101,37 @@ defmodule CakeWeb.UserSessionControllerConcurrencyTest do
 
     assert Task.await(logging_in, 15_000) == refused
     refute unboxed(fn -> Repo.exists?(from t in UserToken, where: t.user_id == ^user.id) end)
+  end
+
+  test "a log-in that waits on its user's password change is refused as a wrong username or password, and stores no session" do
+    user = create_racer()
+
+    change =
+      change_and_hold(
+        fn -> Accounts.update_user_password(user, @password, %{password: @new_password}) end,
+        self()
+      )
+
+    assert_receive :change_uncommitted
+
+    # The password check reads the old password, which is still the
+    # committed one; storing the session then waits on the change.
+    logging_in = Task.async(fn -> unboxed(fn -> log_in(@password) end) end)
+    assert await_blocked_or_done(logging_in) == :blocked
+
+    send(change.pid, :commit)
+    assert {:ok, %User{}} = Task.await(change, 15_000)
+
+    assert Task.await(logging_in, 15_000) ==
+             {302, ~p"/users/log_in",
+              %{"error" => "Invalid username or password", "username" => @username}, nil}
+
+    refute unboxed(fn -> Repo.exists?(from t in UserToken, where: t.user_id == ^user.id) end)
+
+    # The account is not shut out: the password the change set works.
+    assert {302, to, flash, session} = unboxed(fn -> log_in(@new_password) end)
+    assert to == ~p"/"
+    assert flash == %{"info" => "Welcome back!"}
+    assert byte_size(session) > 0
   end
 end
