@@ -1,7 +1,10 @@
 defmodule CakeWeb.UserFormsConcurrencyTest do
   @moduledoc """
-  The two pages that make a login, each racing a request for the username
-  and the email it is claiming (#435).
+  LiveView pages raced against a request that changes what they are
+  working from: the two pages that make a login, each against a request
+  for the username and the email it is claiming (#435), and the settings
+  page's email form against a change of the password it was accepted
+  under (#432).
 
   `CakeWeb.Admin.UserLive.Form` (`:new`) and `CakeWeb.UserRegistrationLive`
   both end in an insert of a users row, which takes the username index
@@ -13,8 +16,18 @@ defmodule CakeWeb.UserFormsConcurrencyTest do
   either way; the registration page has no rescue, so the page itself goes
   down with the visitor's account unmade.
 
-  Both pages must answer as they answer for a username someone else took
-  first, whichever way the race went. `Cake.AccountsConcurrencyPropertyTest`
+  The settings page's email form is a plainer race, and needs no deadlock.
+  `Cake.Accounts.apply_user_email/3` accepts the form while the stored
+  password is still the one the page read, and
+  `deliver_user_update_email_instructions/3` then stores the link's token
+  under the user's row. A password change held open across that window
+  blocks the store; once it commits, the store finds a hash that is not
+  the one checked, writes nothing and mails nothing. Without the row
+  (#432), the token went in after the change had deleted the user's
+  tokens, and the link outlived the change that should have ended it.
+
+  Both login pages must answer as they answer for a username someone else
+  took first, whichever way the race went. `Cake.AccountsConcurrencyPropertyTest`
   pins the same for the context functions, and its "Two requests that each
   claim a username and an email" section says how the cycle is forced; this
   module drives the pages over it with the same
@@ -35,9 +48,11 @@ defmodule CakeWeb.UserFormsConcurrencyTest do
   import Ecto.Query
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import Swoosh.TestAssertions
 
   alias Cake.Accounts
   alias Cake.Accounts.User
+  alias Cake.Accounts.UserToken
   alias Cake.Repo
   alias Ecto.Adapters.SQL.Sandbox
 
@@ -148,5 +163,55 @@ defmodule CakeWeb.UserFormsConcurrencyTest do
 
     assert unboxed(fn -> Repo.get_by!(User, username: @taken_username) end).email ==
              "#{@username_prefix}other@race.example"
+  end
+
+  test "the settings page's email form, racing a password change, mails no link and sends the page away" do
+    user =
+      unboxed(fn ->
+        {:ok, user} =
+          Accounts.create_user(
+            creation("#{@username_prefix}settings", "#{@username_prefix}settings@race.example")
+          )
+
+        user
+      end)
+
+    {:ok, page, _html} = live(log_in(build_conn(), user), ~p"/users/settings")
+
+    change =
+      change_and_hold(
+        fn ->
+          Accounts.update_user_password(user, @password, %{password: "the password set elsewhere"})
+        end,
+        self()
+      )
+
+    assert_receive :change_uncommitted
+
+    # The submit blocks in this process, on the row the change holds, so
+    # the commit has to come from somewhere else.
+    releaser =
+      Task.async(fn ->
+        assert await_a_blocked_session() == :blocked
+        send(change.pid, :commit)
+      end)
+
+    page
+    |> form("#email_form", %{
+      "current_password" => @password,
+      "user" => %{"email" => "#{@username_prefix}taken-over@race.example"}
+    })
+    |> render_submit()
+
+    # `send/2` answers with the message it sent.
+    assert Task.await(releaser, 20_000) == :commit
+    assert {:ok, %User{}} = Task.await(change, 20_000)
+
+    assert assert_redirect(page, ~p"/users/log_in") ==
+             %{"error" => "Your session has ended. Log in again to go on."}
+
+    assert_no_email_sent()
+    refute unboxed(fn -> Repo.exists?(from t in UserToken, where: t.user_id == ^user.id) end)
+    assert unboxed(fn -> Repo.get!(User, user.id) end).email == user.email
   end
 end

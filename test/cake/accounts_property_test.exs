@@ -229,6 +229,51 @@ defmodule Cake.AccountsPropertyTest do
     end
   end
 
+  # #432. The same principle as the rule's, applied to the password: a
+  # change goes by the stored hash, not by the one on the struct it is
+  # handed. A run makes a user, then a sequence of password changes, each
+  # asked with a struct from somewhere in the history and the password
+  # that struct was read under. Only the struct carrying the stored hash
+  # may be accepted; every older one is refused, and refusing changes
+  # nothing, so the next step sees the same database.
+  property "a password change is accepted exactly when the struct it is asked with carries the stored password, whatever came before" do
+    check all(
+            reaches_back <- list_of(integer(0..3), min_length: 1, max_length: 6),
+            max_runs: @max_runs
+          ) do
+      Repo.delete_all(User)
+      first = "first valid password"
+      user = user_fixture(%{password: first})
+
+      # Newest first: each struct with the password it was read under. The
+      # head is always the one the database agrees with.
+      Enum.reduce(Enum.with_index(reaches_back), [{user, first}], fn {back, step}, history ->
+        reach = min(back, length(history) - 1)
+        {asked_with, password} = Enum.at(history, reach)
+        fresh? = reach == 0
+        next = "valid password number #{step}"
+
+        result = Accounts.update_user_password(asked_with, password, %{password: next})
+
+        if fresh? do
+          assert {:ok, %User{}} = result
+          assert Accounts.get_user_by_email_and_password(user.email, next)
+          [{Accounts.get_user!(user.id), next} | history]
+        else
+          assert {:error, %Ecto.Changeset{} = changeset} = result
+          assert errors_on(changeset).current_password == ["is not valid"]
+          refute Accounts.get_user_by_email_and_password(user.email, next)
+
+          # Nothing changed, so the password the head was read under still
+          # opens the account and the history still stands.
+          {_head, current} = hd(history)
+          assert Accounts.get_user_by_email_and_password(user.email, current)
+          history
+        end
+      end)
+    end
+  end
+
   property "create_user/1 takes the roles member and admin, as atoms or strings, and no other name" do
     check all(role <- candidate_role(), max_runs: @max_runs) do
       Repo.delete_all(User)

@@ -334,6 +334,9 @@ defmodule CakeWeb.UserAuth do
   request and the next mount; this stops the pages that are already open,
   which would otherwise go on working until they were next navigated.
 
+  A user changing their own password wants `end_other_live_sessions/1`
+  instead: the page making the change has to stay where it is.
+
   A page that finds its own user deleted calls it too, as the settings page
   does: the deletion need not have come from the admin panel, and then
   nothing has told the user's open pages. The page that calls it is one of
@@ -357,6 +360,33 @@ defmodule CakeWeb.UserAuth do
   @spec end_live_sessions(User.t()) :: :ok
   def end_live_sessions(%User{id: id}) do
     Phoenix.PubSub.broadcast(Cake.PubSub, sessions_topic(id), {__MODULE__, :sessions_ended})
+  end
+
+  @doc """
+  Sends every *other* open page of the user to the log-in page.
+
+  `end_live_sessions/1`, except that the page calling it stays where it
+  is. That is what a user changing their own password needs: the change
+  deletes their sessions, so every other page they have open is holding a
+  user whose password is no longer the stored one and can do nothing with
+  it, while this page has to stay long enough to post its form to
+  `CakeWeb.UserSessionController` and be logged in again
+  (`CakeWeb.UserSettingsLive`).
+
+  It goes by the process, not by the page: the caller is the LiveView
+  process of the page making the change, and `Phoenix.PubSub` leaves a
+  broadcaster out of its own broadcast. A caller that is not one of the
+  user's pages therefore ends all of them, as `end_live_sessions/1` does.
+  """
+  @doc trace: ["SPEC-3201"]
+  @spec end_other_live_sessions(User.t()) :: :ok
+  def end_other_live_sessions(%User{id: id}) do
+    Phoenix.PubSub.broadcast_from(
+      Cake.PubSub,
+      self(),
+      sessions_topic(id),
+      {__MODULE__, :sessions_ended}
+    )
   end
 
   defp sessions_topic(user_id), do: "user_live_sessions:#{user_id}"

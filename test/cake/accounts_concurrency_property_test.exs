@@ -1053,12 +1053,15 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
       assert {:ok, %User{}} = deletion
 
       # A password change among the requests ends a session stored in the
-      # same instant, whichever of the two the database takes first (#434).
-      changed_password? = Enum.any?(requests, &(&1 in [:change_password, :set_password]))
+      # same instant, whichever of the two the database takes first
+      # (#434), and two of them end each other: the second was asked with
+      # a struct the first made stale (#432). So the count, not whether
+      # there is one: a lone password change has nothing to be ended by.
+      password_changes = Enum.count(requests, &(&1 in [:change_password, :set_password]))
 
       for {request, answer} <- Enum.zip(requests, answers) do
         assert answer == gone_answer(request) or answered_for_user?(request, answer) or
-                 ended_by_a_password_change?(request, answer, changed_password?),
+                 ended_by_a_password_change?(request, answer, password_changes),
                "#{inspect(request)} was answered #{inspect(answer)}"
       end
 
@@ -1091,8 +1094,21 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
   # finds a password that is not the one whose owner it is storing a
   # session for, and is refused. A link used up in the same way is `:error`
   # already, as the answer above for a user who is gone.
-  defp ended_by_a_password_change?(:store_session, {:error, :stale}, true), do: true
-  defp ended_by_a_password_change?(_request, _answer, _changed_password?), do: false
+  defp ended_by_a_password_change?(:store_session, {:error, :stale}, changes) when changes >= 1,
+    do: true
+
+  # Two password changes in the same instant: the one the database takes
+  # second was asked with the user as they were before the first, so the
+  # current password it checked is no longer the stored one (#432). The
+  # admin's own `set_user_password/2` checks no current password and is
+  # never the one refused.
+  defp ended_by_a_password_change?(:change_password, {:error, refused}, changes)
+       when changes >= 2,
+       do:
+         match?(%Ecto.Changeset{}, refused) and
+           Keyword.has_key?(refused.errors, :current_password)
+
+  defp ended_by_a_password_change?(_request, _answer, _password_changes), do: false
 
   # #435, as the issue describes it: a login is created for a username and
   # an email that are both free when it looks, while the user who is given
@@ -1377,9 +1393,15 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
 
   # The requests a password change ends, raced against it: three mailed
   # links and a log-in storing its session. Whichever interleaving a run
-  # meets, the change goes through and nothing of the user's is left that
-  # the change should have ended — no link honoured after it, no session
-  # stored around it, and the password it set is the one that works.
+  # meets, nothing of the user's is left that the change should have
+  # ended — no link honoured after it, no session stored around it — and
+  # the password that works is the one the change that won set.
+  #
+  # A reset by the mailed link sets a password of its own, so a run that
+  # has one is a race between two password changes. Exactly one wins: the
+  # loser was asked with a struct the winner made stale, and is refused
+  # (#432). Before that, the one asked with a struct simply overwrote the
+  # other, whichever had committed.
   @requests_a_password_change_ends [
     :confirm_by_link,
     :change_email_by_link,
@@ -1426,7 +1448,18 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
           | Enum.map(followed, fn request -> fn -> answer(request) end end)
         ])
 
-      assert {:ok, %User{}} = changed
+      case changed do
+        {:ok, %User{}} ->
+          assert password_works?(user, @new_password)
+
+        # Only a reset by the mailed link can have set a password first,
+        # and this one is then asked with a struct that is no longer the
+        # stored user.
+        {:error, %Ecto.Changeset{} = refused} ->
+          assert :reset_by_link in requests
+          assert Keyword.has_key?(refused.errors, :current_password)
+          assert password_works?(user, @reset_password)
+      end
 
       for {request, answer} <- Enum.zip(requests, answers) do
         assert answered_or_ended?(request, answer),
@@ -1436,7 +1469,6 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
       # Nothing is left: what was stored before the change was deleted with
       # the rest, and nothing may be stored after it.
       refute tokens_left?(user)
-      assert password_works?(user, @new_password)
     end
   end
 end

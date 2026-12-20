@@ -134,6 +134,70 @@ defmodule CakeWeb.UserSettingsLiveTest do
     end
   end
 
+  # #432. A password change does not close the user's other pages by
+  # itself, and each holds the user as it read them. Both forms check the
+  # current password against that struct, so the old password has to be
+  # refused once it is no longer the stored one.
+  describe "the forms, for a user whose password changed while the page is open" do
+    setup %{conn: conn} do
+      password = valid_user_password()
+      user = user_fixture(%{password: password})
+      %{conn: log_in_user(conn, user), user: user, password: password}
+    end
+
+    test "the password form refuses the old password and changes nothing", %{
+      conn: conn,
+      user: user,
+      password: password
+    } do
+      {:ok, lv, _html} = live(conn, ~p"/users/settings")
+
+      {:ok, _changed} =
+        Accounts.update_user_password(user, password, %{password: "the password set elsewhere"})
+
+      result =
+        lv
+        |> form("#password_form", %{
+          "current_password" => password,
+          "user" => %{
+            "password" => "the password a stale page would set",
+            "password_confirmation" => "the password a stale page would set"
+          }
+        })
+        |> render_submit()
+
+      assert result =~ "is not valid"
+      assert Accounts.get_user_by_email_and_password(user.email, "the password set elsewhere")
+
+      refute Accounts.get_user_by_email_and_password(
+               user.email,
+               "the password a stale page would set"
+             )
+    end
+
+    test "the email form refuses the old password and mails nothing", %{
+      conn: conn,
+      user: user,
+      password: password
+    } do
+      {:ok, lv, _html} = live(conn, ~p"/users/settings")
+
+      {:ok, _changed} =
+        Accounts.update_user_password(user, password, %{password: "the password set elsewhere"})
+
+      result =
+        lv
+        |> form("#email_form", %{
+          "current_password" => password,
+          "user" => %{"email" => unique_user_email()}
+        })
+        |> render_submit()
+
+      assert result =~ "is not valid"
+      assert_no_email_sent()
+    end
+  end
+
   describe "update password form" do
     setup %{conn: conn} do
       password = valid_user_password()
@@ -168,6 +232,33 @@ defmodule CakeWeb.UserSettingsLiveTest do
                "Password updated successfully"
 
       assert Accounts.get_user_by_email_and_password(user.email, new_password)
+    end
+
+    # #432: an admin setting a password sends the user's open pages away,
+    # and a password the user sets themselves now does the same — except
+    # for the page that set it, which has to stay long enough to post the
+    # form to the log-in action ("updates the user password", above).
+    test "sends the user's other open pages away, and not its own", %{
+      conn: conn,
+      user: user,
+      password: password
+    } do
+      {:ok, elsewhere, _html} = live(conn, ~p"/users/settings")
+      {:ok, lv, _html} = live(conn, ~p"/users/settings")
+
+      lv
+      |> form("#password_form", %{
+        "current_password" => password,
+        "user" => %{
+          "username" => user.username,
+          "password" => "the password this page sets",
+          "password_confirmation" => "the password this page sets"
+        }
+      })
+      |> render_submit()
+
+      assert assert_redirect(elsewhere, ~p"/users/log_in") == %{"error" => @session_ended}
+      refute_redirected(lv, ~p"/users/log_in")
     end
 
     test "renders errors with invalid data (phx-change)", %{conn: conn} do

@@ -568,11 +568,16 @@ defmodule Cake.Accounts do
   `reset_user_password/3` look the link's token up a second time inside the
   transaction that holds the lock, where no other change to that user is
   half-made: a link that has gone, or that no longer matches the user, is
-  refused there. `generate_user_session_token/1` takes the row before it
-  writes the token, and stores the session only while the stored password
-  is still the one whose owner the caller checked. One of the two is second
-  either way: a session stored before the change goes with the user's other
-  tokens, and one that would be stored after it is refused.
+  refused there. `generate_user_session_token/1` and
+  `deliver_user_update_email_instructions/3` take the row before they
+  write their token, and write it only while the stored password is still
+  the one the caller checked: a log-in checks it to let the user in, and
+  the settings page checks it to issue the link (`apply_user_email/3`).
+  One of the two is second either way: a token written before the change
+  goes with the user's other tokens, and one that would be written after
+  it is refused. A reset or confirmation link is issued against the
+  address rather than a password, so a password change has no claim on
+  one asked for after it.
 
   One thing no lock here keeps apart is two requests that each claim a
   username and an email, since neither chooses the order it claims them
@@ -794,6 +799,17 @@ defmodule Cake.Accounts do
   Emulates that the email will change without actually changing
   it in the database.
 
+  `password` has to be the user's current password, and `user` the user
+  as the database holds them: the check goes by the hash the struct
+  carries, so a caller holding a user they read earlier — a settings page
+  read when it opened — would be checking against a password that has
+  since been changed. The stored hash is read here and has to still be
+  that one; where it is not, the answer is the one a wrong password
+  gets, and no link is mailed (see `update_user_password/3`, which the
+  same page calls, and `delete_user/1`, "Concurrency").
+
+  A user who no longer exists is `{:error, :gone}`.
+
   ## Examples
 
       iex> apply_user_email(user, "valid password", %{email: ...})
@@ -802,15 +818,24 @@ defmodule Cake.Accounts do
       iex> apply_user_email(user, "invalid password", %{email: ...})
       {:error, %Ecto.Changeset{}}
 
+      iex> apply_user_email(user_read_before_a_password_change, "the old password", %{email: ...})
+      {:error, %Ecto.Changeset{}}
+
   """
   @doc trace: ["SPEC-1598", "SPEC-1599", "SPEC-1600"]
   @spec apply_user_email(User.t(), String.t(), map()) ::
-          {:ok, User.t()} | {:error, Ecto.Changeset.t()}
-  def apply_user_email(user, password, attrs) do
-    user
-    |> User.email_changeset(attrs)
-    |> User.validate_current_password(password)
-    |> Ecto.Changeset.apply_action(:update)
+          {:ok, User.t()} | {:error, :gone | Ecto.Changeset.t()}
+  def apply_user_email(%User{hashed_password: checked} = user, password, attrs) do
+    changeset =
+      user
+      |> User.email_changeset(attrs)
+      |> User.validate_current_password(password)
+
+    case Repo.get(User, user.id) do
+      %User{hashed_password: ^checked} -> Ecto.Changeset.apply_action(changeset, :update)
+      %User{} -> no_longer_the_current_password(changeset)
+      nil -> {:error, :gone}
+    end
   end
 
   @doc """
@@ -889,8 +914,17 @@ defmodule Cake.Accounts do
   @doc ~S"""
   Delivers the update email instructions to the given user.
 
-  The link's token is stored first. A user who no longer exists is
-  `{:error, :gone}`: nothing is stored and nothing is mailed.
+  The link's token is stored first, under the user's row and only while
+  their stored password is still the one `user` carries. The link is
+  issued against a current password (`apply_user_email/3`), and a change
+  of it in the instant between that check and this one ends every token
+  the user has; a link stored just after would outlive it, and
+  `update_user_email/2` would honour it, a password change moving neither
+  the address a link is issued from nor whose the token is. That is
+  `{:error, :stale}`.
+
+  A user who no longer exists is `{:error, :gone}`. Either way nothing is
+  stored and nothing is mailed.
 
   ## Examples
 
@@ -903,12 +937,12 @@ defmodule Cake.Accounts do
   """
   @doc trace: ["SPEC-1604"]
   @spec deliver_user_update_email_instructions(User.t(), String.t(), (String.t() -> String.t())) ::
-          {:ok, map()} | {:error, :gone}
+          {:ok, map()} | {:error, :gone | :stale}
   def deliver_user_update_email_instructions(%User{} = user, current_email, update_email_url_fun)
       when is_function(update_email_url_fun, 1) do
     {encoded_token, user_token} = UserToken.build_email_token(user, "change:#{current_email}")
 
-    with :ok <- store_token(user_token) do
+    with :ok <- store_token_as_checked(user, user_token) do
       UserNotifier.deliver_update_email_instructions(user, update_email_url_fun.(encoded_token))
     end
   end
@@ -931,6 +965,22 @@ defmodule Cake.Accounts do
   @doc """
   Updates the user password, and deletes the user's sessions and other
   tokens with it.
+
+  `password` has to be the user's current password, and `user` the user
+  as the database holds them. The check goes by the hash the struct
+  carries, which a page read when it opened, so it is made good under
+  the user's row: the new password is written only while the stored hash
+  is still the one checked against. A password that was the current one
+  when the caller read the user and is not now is `{:error, changeset}`
+  with `current_password: "is not valid"`, the answer a wrong password
+  gets, and nothing is written — otherwise a page left open across a
+  password change would set a new one with the old, and a user who
+  changed their password because someone else knew it would not have
+  locked them out. A change that set the very same password still makes
+  a page that predates it stale: the salt, and so the hash, is new.
+
+  An admin setting a password checks none, and overrides whatever is
+  stored: that is `set_user_password/2`.
 
   A user who no longer exists is `{:error, :gone}`, whether they were
   deleted before the call or while it was under way (see `delete_user/1`,
@@ -957,14 +1007,47 @@ defmodule Cake.Accounts do
       |> User.password_changeset(attrs)
       |> User.validate_current_password(password)
 
-    set_password(user, changeset)
+    case set_password_as_checked(user, changeset) do
+      {:error, :stale} -> no_longer_the_current_password(changeset)
+      kept_or_refused -> kept_or_refused
+    end
+  end
+
+  # `set_password/2`, for the caller who checked a current password first.
+  # That check went by the hash on the user they were handed, which a page
+  # read when it opened, so the lock is where it is settled: the password
+  # is written only if the stored hash is still the one that was checked
+  # against, and otherwise the write does not happen (#432).
+  defp set_password_as_checked(%User{hashed_password: checked} = user, changeset) do
+    with_user_locked(user, fn
+      %User{hashed_password: ^checked} -> write_password(user, changeset)
+      %User{} -> {:error, :stale}
+    end)
+  end
+
+  # The password given was the stored one when the caller read the user and
+  # is not now, so the check they made proves nothing. The answer is the one
+  # anybody gets for a password that is not the current one, and not twice
+  # over where that check had already said so.
+  defp no_longer_the_current_password(%Ecto.Changeset{} = changeset) do
+    changeset
+    |> refuse_current_password()
+    |> Ecto.Changeset.apply_action(:update)
+  end
+
+  defp refuse_current_password(%Ecto.Changeset{} = changeset) do
+    case Keyword.fetch(changeset.errors, :current_password) do
+      {:ok, _already_refused} -> changeset
+      :error -> Ecto.Changeset.add_error(changeset, :current_password, "is not valid")
+    end
   end
 
   # Stores the password a changeset holds, already hashed, and deletes the
   # user's sessions and other tokens with it: what the old password opened.
-  # A session being stored at that very moment takes the same row
-  # (`generate_user_session_token/1`), so it is waited for and deleted with
-  # the rest, or refused once this commits: none outlives the change.
+  # A session, or an email-change link, being written at that very moment
+  # takes the same row (`store_token_as_checked/2`), so it is waited for
+  # and deleted with the rest, or refused once this commits: none outlives
+  # the change.
   #
   # The changeset is made, and the password hashed, before the transaction
   # opens: hashing is slow on purpose, and the user's row stays locked for
@@ -1017,20 +1100,25 @@ defmodule Cake.Accounts do
   def generate_user_session_token(user) do
     {token, user_token} = UserToken.build_session_token(user)
 
-    with :ok <- store_session_token(user, user_token), do: {:ok, token}
+    with :ok <- store_token_as_checked(user, user_token), do: {:ok, token}
   end
 
-  # Stores a session for the user whose password the caller just checked,
-  # under their row, and only while the password it checked is still
-  # theirs. Nothing else orders the two: the reference a token makes to a
-  # user takes a lock a password change does not hold, and the change's
-  # `delete_all` cannot see a row that is not committed yet, so without the
-  # row here a session stored in that instant outlives the change it should
-  # not have survived (#434). With it, one of the two goes first: a session
-  # stored before the change is deleted with the rest, and one that would
-  # be stored after it finds a hash that is not the one it checked, which
-  # is `{:error, :stale}`.
-  defp store_session_token(%User{hashed_password: checked} = user, %UserToken{} = user_token) do
+  # Stores a token for a user whose stored password has to still be the one
+  # the caller checked, under their row. Nothing else orders the two: the
+  # reference a token makes to a user takes a lock a password change does
+  # not hold, and the change's `delete_all` cannot see a row that is not
+  # committed yet, so without the row here a token written in that instant
+  # outlives the change that should have ended it (#434, #432). With it,
+  # one of the two goes first: a token written before the change is deleted
+  # with the rest, and one that would be written after it finds a hash that
+  # is not the one checked, which is `{:error, :stale}` and writes nothing.
+  #
+  # Every token issued against a current password goes through here: the
+  # session a log-in stores once it has checked one, and the link the
+  # settings page mails to change an email. A reset or confirmation link
+  # is issued against the address instead, and a password change has no
+  # claim on one asked for after it.
+  defp store_token_as_checked(%User{hashed_password: checked} = user, %UserToken{} = user_token) do
     locked =
       with_user_locked(user, fn
         %User{hashed_password: ^checked} = current ->
