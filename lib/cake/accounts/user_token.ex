@@ -207,7 +207,7 @@ defmodule Cake.Accounts.UserToken do
   @doc """
   Returns the query for all of the given user's tokens in the given contexts.
   """
-  @doc trace: ["SPEC-0613", "SPEC-0619", "SPEC-0675"]
+  @doc trace: ["SPEC-0613", "SPEC-3199", "SPEC-0675"]
   @spec by_user_and_contexts_query(%Cake.Accounts.User{}, :all | [String.t()]) :: Ecto.Query.t()
   def by_user_and_contexts_query(user, :all) do
     from t in UserToken, where: t.user_id == ^user.id

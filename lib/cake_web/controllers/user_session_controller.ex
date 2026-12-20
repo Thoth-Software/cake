@@ -54,11 +54,15 @@ defmodule CakeWeb.UserSessionController do
 
       %User{} = user ->
         case conn |> put_flash(:info, info) |> UserAuth.log_in_user(user, user_params) do
-          {:ok, logged_in} -> logged_in
-          # Deleted since the password was checked. Whoever tries a moment
-          # later is told the username or the password is wrong, so this
-          # log-in is told the same.
-          {:error, :gone} -> refuse(conn, username, @invalid)
+          {:ok, logged_in} ->
+            logged_in
+
+          # Deleted since the password was checked, or the password
+          # changed under the log-in. Whoever tries a moment later is told
+          # the username or the password is wrong, so this log-in is told
+          # the same.
+          {:error, reason} when reason in [:gone, :stale] ->
+            refuse(conn, username, @invalid)
         end
 
       # In order to prevent user enumeration attacks, don't disclose whether the username is registered.

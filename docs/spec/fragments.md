@@ -11,7 +11,7 @@ Rules:
 - **Line numbers are hints.** `mix cake.trace` checks that each current or planned quote is somewhere in its file; the line is where it was when the fragment was registered, and an edit that only moves it needs no change here.
 - The security overview's line numbers are those of `pdftotext cake_security_overview.pdf -`.
 
-3198 IDs: 2989 current, 141 retired, 67 planned, 1 rejected. Next free ID: SPEC-3199.
+3200 IDs: 2990 current, 142 retired, 67 planned, 1 rejected. Next free ID: SPEC-3201.
 
 ## Prose
 
@@ -635,7 +635,7 @@ Rules:
 | SPEC-0616 | current | behaviour |  | `docs/architecture/web.md:26` | their page has the button all the same, and the refusal is a notice |  |
 | SPEC-0617 | current | behaviour |  | `docs/architecture/web.md:27` | `:new` at `/admin/users/new` (username, email, password, role; `Cake.Accounts.create_user/1`) |  |
 | SPEC-0618 | current | constraint |  | `docs/architecture/web.md:27` | `:edit` at `/admin/users/:id/edit` (username, email and role, never the password; `Cake.Accounts.update_user/2`, which leaves the confirmation as it was |  |
-| SPEC-0619 | current | behaviour |  | `docs/architecture/web.md:27` | `:password` at `/admin/users/:id/password` (a new password and nothing else; `Cake.Accounts.reset_user_password/2`) |  |
+| SPEC-0619 | retired | behaviour |  | `docs/architecture/web.md:27` | `:password` at `/admin/users/:id/password` (a new password and nothing else; `Cake.Accounts.reset_user_password/2`) | quote no longer in source; replaced by SPEC-3199 |
 | SPEC-0620 | current | behaviour |  | `docs/architecture/web.md:29` | What the panel refuses, it refuses on the page |  |
 | SPEC-0621 | current | behaviour |  | `docs/architecture/web.md:29` | setting a password or deleting a login ends that user everywhere at once: the context deletes their sessions and tokens |  |
 | SPEC-0622 | current | behaviour |  | `docs/architecture/web.md:29` | the LiveView then calls `CakeWeb.UserAuth.end_live_sessions/1`, which sends their open pages to the log-in page |  |
@@ -1468,6 +1468,8 @@ Rules:
 | SPEC-3181 | current | constraint |  | `README.md:122` | The security overview PDF's 15 current fragments are the exception, counted as unchecked, because the check reads text files and does not run `pdftotext`. | added 2026-12-09, replaces SPEC-3152 |
 | SPEC-3197 | current | non-functional |  | `.claude/rules/test-conventions.md:20` | `deadlock_with/3` closes a deadlock cycle around the request under test, by taking one value, waiting (in a task of its own, since its connection is busy holding that value) until the request is blocked on it, and then taking one the request holds, so that Postgres ends the request and not it | added 2026-12-18 |
 | SPEC-3198 | current | non-functional |  | `.claude/rules/test-conventions.md:20` | `Cake.AccountsConcurrencyPropertyTest`, `CakeWeb.UserSessionControllerConcurrencyTest` and `CakeWeb.UserFormsConcurrencyTest` are the three. | added 2026-12-18, replaces SPEC-1093 |
+| SPEC-3199 | current | behaviour |  | `docs/architecture/web.md:27` | `:password` at `/admin/users/:id/password` (a new password and nothing else; `Cake.Accounts.set_user_password/2`) | added 2026-12-19, replaces SPEC-0619 |
+| SPEC-3200 | current | behaviour |  | `docs/architecture/web.md:45` | The token from the reset mail, which the form hands back to `Cake.Accounts.reset_user_password/3` when it is submitted: a link another change has ended by then is refused, as one that was never good is. | added 2026-12-19 |
 
 ## LawSpec laws
 

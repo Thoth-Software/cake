@@ -377,7 +377,7 @@ defmodule Cake.Accounts do
   Changes a user's username, email and role, as an admin does from the panel.
 
   Nothing else is changed: a password or a confirmation among the attributes
-  is ignored. (An admin sets a password with `reset_user_password/2`, which
+  is ignored. (An admin sets a password with `set_user_password/2`, which
   also ends the user's sessions, and a confirmation with
   `set_user_confirmed/3`.) A changed email leaves the user confirmed or not,
   as they were: the admin vouches for the address they type, as for a login
@@ -546,17 +546,33 @@ defmodule Cake.Accounts do
   it deletes, by a caller that read them a moment ago or a page that read
   them when it opened. None of what follows takes the advisory lock, and
   none of it fails on a write that finds nothing to write. What writes the
-  user reads
-  them first with their row locked, in the same transaction, so the
-  deletion waits for the change or the change for the deletion: a
+  user reads them first with their row locked, in the same transaction, so
+  the deletion waits for the change or the change for the deletion: a
   confirmation (by hand, or by `confirm_user/1`), a changed email
   (`update_user_email/2`), a new password (`update_user_password/3`,
-  `reset_user_password/2`). What stores a token for the user has its
-  reference to them refused: a session at log-in
+  `set_user_password/2`, `reset_user_password/3`). What stores a token for
+  the user has its reference to them refused: a session at log-in
   (`generate_user_session_token/1`), a mailed link (the three `deliver_*`
   functions). Each answers as it does for a user who was deleted before the
   call, which its own documentation gives: for confirming by hand, that is
   to raise `Ecto.NoResultsError`.
+
+  A change that ends a user's links or sessions can be overtaken by one of
+  them already under way. A new password deletes every token the user has,
+  and an admin's edit of the email leaves the links mailed to the old
+  address asking for an address that is no longer theirs. But a link was
+  read before the row was locked and not looked at again, and a session was
+  stored without taking the row at all, so either could be honoured after
+  the change that should have ended it (#434). Each now reads again under
+  the row. `confirm_user/1`, `update_user_email/2` and
+  `reset_user_password/3` look the link's token up a second time inside the
+  transaction that holds the lock, where no other change to that user is
+  half-made: a link that has gone, or that no longer matches the user, is
+  refused there. `generate_user_session_token/1` takes the row before it
+  writes the token, and stores the session only while the stored password
+  is still the one whose owner the caller checked. One of the two is second
+  either way: a session stored before the change goes with the user's other
+  tokens, and one that would be stored after it is refused.
 
   One thing no lock here keeps apart is two requests that each claim a
   username and an email, since neither chooses the order it claims them
@@ -642,11 +658,13 @@ defmodule Cake.Accounts do
   # demoted or deleted.
   #
   # `FOR NO KEY UPDATE` is the lock a change of role or of confirmation
-  # takes anyway, and it holds up nobody who only refers to the user, as
-  # logging in does when it stores a session. A rename, a changed email and
-  # a deletion take the stronger lock when they write, as they did before
-  # the row was locked here, and wait then for anyone storing a session for
-  # the user.
+  # takes anyway, and it holds up nothing that only refers to the user, as
+  # a mailed link does when its token is stored. A log-in storing a session
+  # takes this same lock since #434, so a change of role does hold one up,
+  # for as long as the change runs. A rename, a changed email and a
+  # deletion take the stronger lock when they write, as they did before the
+  # row was locked here, and wait then for anyone storing a session for the
+  # user.
   #
   # Nothing that locks a user's row takes the advisory lock afterwards, so
   # the two cannot wait on each other. And everything else that writes both
@@ -803,7 +821,11 @@ defmodule Cake.Accounts do
 
   A token that does not match is `:error`. So is a user who no longer
   exists, whether they were deleted before the call or while it was under
-  way (see `delete_user/1`, "Concurrency"): the link is no longer good. An
+  way (see `delete_user/1`, "Concurrency"): the link is no longer good. So
+  is a link that was good when its token was read and is not when the
+  change is made, because a password change in the same instant deleted it
+  or an admin gave the user another address, which would leave this link
+  changing one that is no longer theirs (the same section). An
   address another request took a moment ago is `:error` as well, there
   being no changeset to carry the refusal, and that is the answer even
   when the two requests were left waiting on each other and Postgres ended
@@ -815,14 +837,38 @@ defmodule Cake.Accounts do
     context = "change:#{user.email}"
 
     with {:ok, query} <- UserToken.verify_change_email_token_query(token, context),
-         %UserToken{sent_to: email} <- Repo.one(query),
+         %UserToken{} <- Repo.one(query),
          {:ok, _changed} <-
            retrying_a_deadlock_once(fn ->
-             with_user_locked(user, &change_email(&1, email, context))
+             with_user_locked(user, &change_email_if_still_good(&1, query, context))
            end) do
       :ok
     else
       _ -> :error
+    end
+  end
+
+  # The link again, under the user's row: it has to be this user's own, the
+  # address it was issued from has to be the one they have now, and its
+  # token has to still be there. Between the read above and this one, a
+  # password change can have deleted the token, and an admin can have typed
+  # another address for the user — which would leave this link changing an
+  # address that is no longer theirs, to one nobody has proved is. Any of
+  # the three is `:stale`, and the caller answers `:error`, as it does for
+  # a link that was never good.
+  #
+  # Whose the token is has to be checked because a link is looked up by its
+  # own value and the address the change was asked from, and an address is
+  # unique at any one time, not for ever: the login that had it can have
+  # moved on and another taken it. Without this, whoever holds a link
+  # issued for an address they once had could change the login that has it
+  # now, to an address of their choosing, and have it confirmed.
+  defp change_email_if_still_good(%User{id: id} = current, query, context) do
+    with true <- context == "change:#{current.email}",
+         %UserToken{user_id: ^id, sent_to: email} <- Repo.one(query) do
+      change_email(current, email, context)
+    else
+      _ -> {:error, :stale}
     end
   end
 
@@ -915,9 +961,10 @@ defmodule Cake.Accounts do
   end
 
   # Stores the password a changeset holds, already hashed, and deletes the
-  # user's sessions and other tokens with it: what the old password opened
-  # and the database knew of when this ran. A session being stored at that
-  # moment is not waited for, and outlives the change.
+  # user's sessions and other tokens with it: what the old password opened.
+  # A session being stored at that very moment takes the same row
+  # (`generate_user_session_token/1`), so it is waited for and deleted with
+  # the rest, or refused once this commits: none outlives the change.
   #
   # The changeset is made, and the password hashed, before the transaction
   # opens: hashing is slow on purpose, and the user's row stays locked for
@@ -925,12 +972,16 @@ defmodule Cake.Accounts do
   # user as the caller handed them in, and the lock is there only so that
   # the row cannot go before it is written.
   defp set_password(%User{} = user, %Ecto.Changeset{} = changeset) do
-    with_user_locked(user, fn %User{} ->
-      with {:ok, changed} <- Repo.update(changeset) do
-        _ = Repo.delete_all(UserToken.by_user_and_contexts_query(user, :all))
-        {:ok, changed}
-      end
-    end)
+    with_user_locked(user, fn %User{} -> write_password(user, changeset) end)
+  end
+
+  # The write itself, in a transaction that already holds the user's row:
+  # the password, and then every token the old one opened.
+  defp write_password(%User{} = user, %Ecto.Changeset{} = changeset) do
+    with {:ok, changed} <- Repo.update(changeset) do
+      _ = Repo.delete_all(UserToken.by_user_and_contexts_query(user, :all))
+      {:ok, changed}
+    end
   end
 
   ## Session
@@ -942,6 +993,13 @@ defmodule Cake.Accounts do
   They can have been deleted since the caller read them, as a log-in reads
   them to check the password, or while the token waited on their deletion.
 
+  `user` is the user whose password the caller checked, and their stored
+  password has to still be that one: a password changed in the same
+  instant is `{:error, :stale}`, and no session is stored, since a session
+  the old password opened must not outlive it (see `delete_user/1`,
+  "Concurrency"). A caller holding a user they read earlier for some other
+  reason gets the same answer, and should read them again.
+
   ## Examples
 
       iex> generate_user_session_token(user)
@@ -950,13 +1008,39 @@ defmodule Cake.Accounts do
       iex> generate_user_session_token(deleted_user)
       {:error, :gone}
 
+      iex> generate_user_session_token(user_whose_password_just_changed)
+      {:error, :stale}
+
   """
   @doc trace: ["SPEC-1616"]
-  @spec generate_user_session_token(User.t()) :: {:ok, binary()} | {:error, :gone}
+  @spec generate_user_session_token(User.t()) :: {:ok, binary()} | {:error, :gone | :stale}
   def generate_user_session_token(user) do
     {token, user_token} = UserToken.build_session_token(user)
 
-    with :ok <- store_token(user_token), do: {:ok, token}
+    with :ok <- store_session_token(user, user_token), do: {:ok, token}
+  end
+
+  # Stores a session for the user whose password the caller just checked,
+  # under their row, and only while the password it checked is still
+  # theirs. Nothing else orders the two: the reference a token makes to a
+  # user takes a lock a password change does not hold, and the change's
+  # `delete_all` cannot see a row that is not committed yet, so without the
+  # row here a session stored in that instant outlives the change it should
+  # not have survived (#434). With it, one of the two goes first: a session
+  # stored before the change is deleted with the rest, and one that would
+  # be stored after it finds a hash that is not the one it checked, which
+  # is `{:error, :stale}`.
+  defp store_session_token(%User{hashed_password: checked} = user, %UserToken{} = user_token) do
+    locked =
+      with_user_locked(user, fn
+        %User{hashed_password: ^checked} = current ->
+          with :ok <- store_token(user_token), do: {:ok, current}
+
+        %User{} ->
+          {:error, :stale}
+      end)
+
+    with {:ok, %User{}} <- locked, do: :ok
   end
 
   # Stores a token for a user, who can be gone by now: deleted since the
@@ -1042,16 +1126,34 @@ defmodule Cake.Accounts do
   A token that does not match is `:error`. So is a user who no longer
   exists, whether they were deleted before the call or while it was under
   way (see `delete_user/1`, "Concurrency"): the link is no longer good.
+
+  The link has to still be good when the confirmation is written, not only
+  when the token is read: a password change or another confirmation in the
+  same instant deletes it, and an admin can give the user an address it was
+  not sent to. Either is `:error`, and nothing is confirmed (the same
+  section).
   """
   @doc trace: ["SPEC-1622", "SPEC-1623", "SPEC-1624"]
   @spec confirm_user(binary()) :: {:ok, User.t()} | :error
   def confirm_user(token) do
     with {:ok, query} <- UserToken.verify_email_token_query(token, "confirm"),
          %User{} = user <- Repo.one(query),
-         {:ok, confirmed} <- with_user_locked(user, &confirm/1) do
+         {:ok, confirmed} <- with_user_locked(user, &confirm_if_still_good(&1, query)) do
       {:ok, confirmed}
     else
       _ -> :error
+    end
+  end
+
+  # The link again, under the user's row. `query` finds the user only while
+  # the token is there and was sent to the address they have, so running it
+  # a second time answers both of the ways this link can have stopped being
+  # good while the call waited: a password change or another confirmation
+  # deleted the token, or an admin changed the address it was sent to.
+  defp confirm_if_still_good(%User{} = current, query) do
+    case Repo.one(query) do
+      %User{} -> confirm(current)
+      nil -> {:error, :stale}
     end
   end
 
@@ -1122,8 +1224,13 @@ defmodule Cake.Accounts do
   end
 
   @doc """
-  Resets the user password, and deletes the user's sessions and other
-  tokens with it.
+  Sets a user's password, and deletes their sessions and other tokens with
+  it.
+
+  This is the admin panel's way, where there is no link to check: the admin
+  types the password. A user changes their own with
+  `update_user_password/3`, and follows a mailed link with
+  `reset_user_password/3`.
 
   A user who no longer exists is `{:error, :gone}`, whether they were
   deleted before the call or while it was under way (see `delete_user/1`,
@@ -1131,20 +1238,73 @@ defmodule Cake.Accounts do
 
   ## Examples
 
-      iex> reset_user_password(user, %{password: "new long password", password_confirmation: "new long password"})
+      iex> set_user_password(user, %{password: "new long password", password_confirmation: "new long password"})
       {:ok, %User{}}
 
-      iex> reset_user_password(user, %{password: "valid", password_confirmation: "not the same"})
+      iex> set_user_password(user, %{password: "valid", password_confirmation: "not the same"})
       {:error, %Ecto.Changeset{}}
 
-      iex> reset_user_password(deleted_user, %{password: "new long password"})
+      iex> set_user_password(deleted_user, %{password: "new long password"})
       {:error, :gone}
 
   """
-  @doc trace: ["SPEC-0619", "SPEC-0820", "SPEC-1629"]
-  @spec reset_user_password(User.t(), map()) ::
+  @doc trace: ["SPEC-3199", "SPEC-0820", "SPEC-1629"]
+  @spec set_user_password(User.t(), map()) ::
           {:ok, User.t()} | {:error, :gone | Ecto.Changeset.t()}
-  def reset_user_password(user, attrs) do
+  def set_user_password(user, attrs) do
     set_password(user, User.password_changeset(user, attrs))
+  end
+
+  @doc """
+  Resets the user password by the mailed link, and deletes the user's
+  sessions and other tokens with it.
+
+  `token` is the link's, as the page that opened it was given it. It is
+  checked again here, under the user's row: a link that another change has
+  ended by the time the form is submitted is `{:error, :stale}`, the answer
+  a link that was never good gets when the page opens.
+
+  A user who no longer exists is `{:error, :gone}`, whether they were
+  deleted before the call or while it was under way (see `delete_user/1`,
+  "Concurrency").
+
+  ## Examples
+
+      iex> reset_user_password(user, token, %{password: "new long password", password_confirmation: "new long password"})
+      {:ok, %User{}}
+
+      iex> reset_user_password(user, token, %{password: "valid", password_confirmation: "not the same"})
+      {:error, %Ecto.Changeset{}}
+
+      iex> reset_user_password(user, used_token, %{password: "new long password"})
+      {:error, :stale}
+
+  """
+  @doc trace: ["SPEC-3200"]
+  @spec reset_user_password(User.t(), binary(), map()) ::
+          {:ok, User.t()} | {:error, :gone | :stale | Ecto.Changeset.t()}
+  def reset_user_password(user, token, attrs) do
+    changeset = User.password_changeset(user, attrs)
+
+    case UserToken.verify_email_token_query(token, "reset_password") do
+      {:ok, query} -> set_password_under_link(user, query, changeset)
+      :error -> {:error, :stale}
+    end
+  end
+
+  # The link again, under the user's row, before the password it asks for
+  # is written. The page read it when it opened and writes when the form is
+  # submitted, and in between another change can have ended it: a password
+  # change or reset deletes every token the user has. `query` finds the
+  # user only while the token is there, so a link that has been used up, or
+  # ended by another change, is `{:error, :stale}` — the answer the page
+  # gives for a link it would not accept when it opened.
+  defp set_password_under_link(%User{} = user, query, %Ecto.Changeset{} = changeset) do
+    with_user_locked(user, fn %User{id: id} ->
+      case Repo.one(query) do
+        %User{id: ^id} -> write_password(user, changeset)
+        _ -> {:error, :stale}
+      end
+    end)
   end
 end

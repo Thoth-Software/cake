@@ -573,7 +573,7 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
     confirm_by_link: "a confirmation by the mailed link",
     change_email_by_link: "an email change by the mailed link",
     change_password: "a password change",
-    reset_password: "a password reset",
+    set_password: "a password set by hand",
     store_session: "storing a session at log-in",
     send_confirmation: "mailing confirmation instructions",
     send_email_change: "mailing an email change's link",
@@ -611,8 +611,8 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
   defp prepare(user, :change_password),
     do: fn -> Accounts.update_user_password(user, @password, %{password: @new_password}) end
 
-  defp prepare(user, :reset_password),
-    do: fn -> Accounts.reset_user_password(user, %{password: @new_password}) end
+  defp prepare(user, :set_password),
+    do: fn -> Accounts.set_user_password(user, %{password: @new_password}) end
 
   defp prepare(user, :store_session), do: fn -> Accounts.generate_user_session_token(user) end
 
@@ -1052,8 +1052,13 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
 
       assert {:ok, %User{}} = deletion
 
+      # A password change among the requests ends a session stored in the
+      # same instant, whichever of the two the database takes first (#434).
+      changed_password? = Enum.any?(requests, &(&1 in [:change_password, :set_password]))
+
       for {request, answer} <- Enum.zip(requests, answers) do
-        assert answer == gone_answer(request) or answered_for_user?(request, answer),
+        assert answer == gone_answer(request) or answered_for_user?(request, answer) or
+                 ended_by_a_password_change?(request, answer, changed_password?),
                "#{inspect(request)} was answered #{inspect(answer)}"
       end
 
@@ -1071,13 +1076,23 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
 
   defp answered_for_user?(:change_email_by_link, answer), do: answer == :ok
 
-  defp answered_for_user?(request, answer) when request in [:change_password, :reset_password],
+  defp answered_for_user?(request, answer) when request in [:change_password, :set_password],
     do: match?({:ok, %User{}}, answer)
 
   defp answered_for_user?(:store_session, answer),
     do: match?({:ok, token} when is_binary(token), answer)
 
   defp answered_for_user?(_mailing, answer), do: match?({:ok, %Swoosh.Email{}}, answer)
+
+  # A session stored in the instant the same user's password is changed
+  # does not outlive the change (#434). The two are ordered by the user's
+  # row, so one of them is second: a session stored first is deleted with
+  # the user's other tokens, and one that would be stored after the change
+  # finds a password that is not the one whose owner it is storing a
+  # session for, and is refused. A link used up in the same way is `:error`
+  # already, as the answer above for a user who is gone.
+  defp ended_by_a_password_change?(:store_session, {:error, :stale}, true), do: true
+  defp ended_by_a_password_change?(_request, _answer, _changed_password?), do: false
 
   # #435, as the issue describes it: a login is created for a username and
   # an email that are both free when it looks, while the user who is given
@@ -1161,4 +1176,267 @@ defmodule Cake.AccountsConcurrencyPropertyTest do
   end
 
   defp assert_claim_answered(answer), do: flunk("a request was answered #{inspect(answer)}")
+  # ---------------------------------------------------------------------------
+  # One user, a change that ends their links and sessions, and one in flight
+  # ---------------------------------------------------------------------------
+
+  # #434, found by the second review of #433. A password change, a password
+  # reset and an admin's edit each end something: the first two delete every
+  # token the user has, and an edit of the email leaves the links mailed to
+  # the old address pointing at an address that is no longer theirs. What
+  # the change cannot end is one of those links already being followed.
+  #
+  # `confirm_user/1` and `update_user_email/2` read the link's token, and
+  # only then take the user's row lock and write. The token is not looked at
+  # again under the lock, so a link deleted while the call waited, or one
+  # whose `sent_to` no longer matches the user, is still honoured. Storing a
+  # session does not wait at all: its reference to the user takes a
+  # `FOR KEY SHARE` lock, which a password change's `FOR NO KEY UPDATE` does
+  # not hold up, and the change's `delete_all` cannot see a row that is not
+  # committed yet.
+  #
+  # So a link is good only if its token is still there, and still matches
+  # the user, when the change it asks for is made; and a session stored
+  # while a password is being changed does not outlive the change. Each test
+  # holds the first change open until the second request waits on it, or (for
+  # the session, which does not wait) until the request has answered.
+
+  # A third password, so that a reset by a link and the change it races can
+  # be told apart by the password each left.
+  @reset_password "a third long password"
+
+  defp reset_token(user) do
+    unboxed(fn ->
+      Cake.AccountsFixtures.extract_user_token(
+        &Accounts.deliver_user_reset_password_instructions(user, &1)
+      )
+    end)
+  end
+
+  defp confirmed?(%User{} = user), do: not is_nil(stored_user(user).confirmed_at)
+
+  defp password_works?(%User{} = user, password) do
+    unboxed(fn ->
+      not is_nil(Accounts.get_user_by_username_and_password(user.username, password))
+    end)
+  end
+
+  test "a confirmation by the mailed link that waits on a password set by hand is no longer good" do
+    user = create_unconfirmed_member()
+    token = confirmation_token(user)
+
+    setting =
+      change_and_hold(
+        fn -> Accounts.set_user_password(user, %{password: @new_password}) end,
+        self()
+      )
+
+    assert_receive :change_uncommitted
+
+    confirming = Task.async(fn -> unboxed(fn -> Accounts.confirm_user(token) end) end)
+    assert await_blocked_or_done(confirming) == :blocked
+
+    send(setting.pid, :commit)
+    assert {:ok, %User{}} = Task.await(setting, 15_000)
+
+    # The link was deleted with the user's other tokens before it was
+    # followed to the end.
+    assert Task.await(confirming, 15_000) == :error
+    refute confirmed?(user)
+    refute tokens_left?(user)
+  end
+
+  test "an email change by the mailed link that waits on a password change is no longer good" do
+    user = create_unconfirmed_member()
+    token = changed_email_token(user)
+
+    change =
+      change_and_hold(
+        fn -> Accounts.update_user_password(user, @password, %{password: @new_password}) end,
+        self()
+      )
+
+    assert_receive :change_uncommitted
+
+    changing = Task.async(fn -> unboxed(fn -> Accounts.update_user_email(user, token) end) end)
+    assert await_blocked_or_done(changing) == :blocked
+
+    send(change.pid, :commit)
+    assert {:ok, %User{}} = Task.await(change, 15_000)
+
+    assert Task.await(changing, 15_000) == :error
+    assert stored_user(user).email == user.email
+    refute tokens_left?(user)
+  end
+
+  test "a confirmation by the mailed link that waits on an admin's change of the same email is no longer good" do
+    user = create_unconfirmed_member()
+    token = confirmation_token(user)
+    changed = "changed-" <> user.email
+
+    edit = change_and_hold(fn -> Accounts.update_user(user, %{email: changed}) end, self())
+    assert_receive :change_uncommitted
+
+    confirming = Task.async(fn -> unboxed(fn -> Accounts.confirm_user(token) end) end)
+    assert await_blocked_or_done(confirming) == :blocked
+
+    send(edit.pid, :commit)
+    assert {:ok, %User{}} = Task.await(edit, 15_000)
+
+    # The link was mailed to the address the user had; the admin has since
+    # typed another, which nobody has proved is theirs.
+    assert Task.await(confirming, 15_000) == :error
+    assert stored_user(user).email == changed
+    refute confirmed?(user)
+  end
+
+  test "an email change by the mailed link that waits on an admin's change of the same address is no longer good" do
+    user = create_unconfirmed_member()
+    token = changed_email_token(user)
+    changed = "changed-" <> user.email
+
+    edit = change_and_hold(fn -> Accounts.update_user(user, %{email: changed}) end, self())
+    assert_receive :change_uncommitted
+
+    changing = Task.async(fn -> unboxed(fn -> Accounts.update_user_email(user, token) end) end)
+    assert await_blocked_or_done(changing) == :blocked
+
+    send(edit.pid, :commit)
+    assert {:ok, %User{}} = Task.await(edit, 15_000)
+
+    # The link asks for a change from an address the user no longer has.
+    assert Task.await(changing, 15_000) == :error
+    assert stored_user(user).email == changed
+  end
+
+  test "a password reset by the mailed link that waits on a password change is no longer good" do
+    user = create_unconfirmed_member()
+    token = reset_token(user)
+
+    change =
+      change_and_hold(
+        fn -> Accounts.update_user_password(user, @password, %{password: @new_password}) end,
+        self()
+      )
+
+    assert_receive :change_uncommitted
+
+    resetting =
+      Task.async(fn ->
+        unboxed(fn -> Accounts.reset_user_password(user, token, %{password: @reset_password}) end)
+      end)
+
+    assert await_blocked_or_done(resetting) == :blocked
+
+    send(change.pid, :commit)
+    assert {:ok, %User{}} = Task.await(change, 15_000)
+
+    # The page read the link when it opened; by the time the form was
+    # submitted the link was no longer there.
+    assert Task.await(resetting, 15_000) == {:error, :stale}
+    assert password_works?(user, @new_password)
+    refute password_works?(user, @reset_password)
+    refute tokens_left?(user)
+  end
+
+  test "a session stored while the same user's password is being changed does not outlive the change" do
+    user = create_unconfirmed_member()
+
+    change =
+      change_and_hold(
+        fn -> Accounts.update_user_password(user, @password, %{password: @new_password}) end,
+        self()
+      )
+
+    assert_receive :change_uncommitted
+
+    # This is the one request that does not wait on the change: the lock its
+    # reference to the user takes is one the change does not hold. So there
+    # is nothing to wait for before committing.
+    storing = Task.async(fn -> unboxed(fn -> Accounts.generate_user_session_token(user) end) end)
+
+    send(change.pid, :commit)
+    assert {:ok, %User{}} = Task.await(change, 15_000)
+
+    assert Task.await(storing, 15_000) == {:error, :stale}
+    refute tokens_left?(user)
+  end
+
+  test "of two confirmations at once with one link, one is good and the other is not" do
+    user = create_unconfirmed_member()
+    token = confirmation_token(user)
+
+    answers =
+      race([fn -> Accounts.confirm_user(token) end, fn -> Accounts.confirm_user(token) end])
+
+    assert Enum.count(answers, &match?({:ok, %User{}}, &1)) == 1
+    assert Enum.count(answers, &(&1 == :error)) == 1
+    assert confirmed?(user)
+    refute tokens_left?(user)
+  end
+
+  # The requests a password change ends, raced against it: three mailed
+  # links and a log-in storing its session. Whichever interleaving a run
+  # meets, the change goes through and nothing of the user's is left that
+  # the change should have ended — no link honoured after it, no session
+  # stored around it, and the password it set is the one that works.
+  @requests_a_password_change_ends [
+    :confirm_by_link,
+    :change_email_by_link,
+    :reset_by_link,
+    :store_session
+  ]
+
+  defp prepare_against_a_password_change(user, :reset_by_link) do
+    token = reset_token(user)
+    fn -> Accounts.reset_user_password(user, token, %{password: @reset_password}) end
+  end
+
+  defp prepare_against_a_password_change(user, request), do: prepare(user, request)
+
+  # What each may answer: what it answers for a user it still holds good
+  # for, or the answer for a link or a log-in the change has ended.
+  defp answered_or_ended?(:confirm_by_link, answer),
+    do: match?({:ok, %User{}}, answer) or answer == :error
+
+  defp answered_or_ended?(:change_email_by_link, answer), do: answer in [:ok, :error]
+
+  defp answered_or_ended?(:reset_by_link, answer),
+    do: match?({:ok, %User{}}, answer) or answer == {:error, :stale}
+
+  defp answered_or_ended?(:store_session, answer),
+    do: match?({:ok, token} when is_binary(token), answer) or answer == {:error, :stale}
+
+  property "whatever links are followed and sessions stored in the instant a user's password is changed, none outlives the change" do
+    check all(
+            requests <-
+              list_of(member_of(@requests_a_password_change_ends),
+                min_length: 1,
+                max_length: most_users() - 1
+              ),
+            max_runs: @max_runs
+          ) do
+      delete_racers()
+      user = create_unconfirmed_member()
+      followed = Enum.map(requests, &prepare_against_a_password_change(user, &1))
+
+      [changed | answers] =
+        race([
+          fn -> Accounts.update_user_password(user, @password, %{password: @new_password}) end
+          | Enum.map(followed, fn request -> fn -> answer(request) end end)
+        ])
+
+      assert {:ok, %User{}} = changed
+
+      for {request, answer} <- Enum.zip(requests, answers) do
+        assert answered_or_ended?(request, answer),
+               "#{inspect(request)} was answered #{inspect(answer)}"
+      end
+
+      # Nothing is left: what was stored before the change was deleted with
+      # the rest, and nothing may be stored after it.
+      refute tokens_left?(user)
+      assert password_works?(user, @new_password)
+    end
+  end
 end

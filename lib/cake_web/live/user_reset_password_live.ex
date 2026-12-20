@@ -3,9 +3,11 @@ defmodule CakeWeb.UserResetPasswordLive do
   The page a password-reset link opens, at `/users/reset_password/:token`:
   it asks for a new password, twice. A token that
   `Cake.Accounts.get_user_by_reset_password_token/1` does not accept
-  redirects to `/` with an error flash. `Cake.Accounts.reset_user_password/2`
+  redirects to `/` with an error flash. `Cake.Accounts.reset_user_password/3`
   sets the password and deletes the user's sessions, or refuses with errors
-  shown on the form. A reset redirects to the log-in page and logs nobody
+  shown on the form; it is given the link's token again, and checks it once
+  more under the user's row, so a link another change has ended between the
+  page opening and the form being submitted is refused then too. A reset redirects to the log-in page and logs nobody
   in, and it does not confirm the email (#402): a user who was unconfirmed
   is still refused at log-in. A user deleted while the page is open has a
   token that is no longer good: submitting the form gets the answer a
@@ -91,16 +93,16 @@ defmodule CakeWeb.UserResetPasswordLive do
   @spec handle_event(String.t(), map(), Phoenix.LiveView.Socket.t()) ::
           {:noreply, Phoenix.LiveView.Socket.t()}
   def handle_event("reset_password", %{"user" => user_params}, socket) do
-    case Accounts.reset_user_password(socket.assigns.user, user_params) do
+    case Accounts.reset_user_password(socket.assigns.user, socket.assigns.token, user_params) do
       {:ok, _} ->
         {:noreply,
          socket
          |> put_flash(:info, "Password reset successfully.")
          |> redirect(to: ~p"/users/log_in")}
 
-      # Deleted since the page opened: the link is no better than one that
-      # was never good.
-      {:error, :gone} ->
+      # Deleted since the page opened, or the link ended by another change
+      # in the meantime: no better than one that was never good.
+      {:error, reason} when reason in [:gone, :stale] ->
         {:noreply, refuse_link(socket)}
 
       {:error, %Ecto.Changeset{} = changeset} ->
@@ -122,7 +124,7 @@ defmodule CakeWeb.UserResetPasswordLive do
 
   defp assign_user_and_token(socket, %{"token" => token}) do
     if user = Accounts.get_user_by_reset_password_token(token) do
-      assign(socket, user: user)
+      assign(socket, user: user, token: token)
     else
       refuse_link(socket)
     end
